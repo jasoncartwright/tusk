@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64" width="232" height="64">
+  <rect width="64" height="64" rx="14" fill="#1E2B3C"/>
+  <path d="M12 47 C11 29 25 14 48 11 C35 20 27 32 27 48 C27 52 23 54 19.5 54 C15.5 54 12 51 12 47 Z" fill="#F3E9D6"/>
+  <g transform="translate(0 -3)" fill="#E8A04A"><circle cx="44" cy="33" r="4.6"/><path d="M39.4 46 A4.6 4.6 0 1 1 48.4 47.3 C47.6 51 45 54 41 56 L40 54.6 C42.4 53 43.6 51.4 43.9 50.5 C41.4 50.5 39.4 48.5 39.4 46 Z"/></g>
+  <text x="80" y="47" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="-1" fill="#1E2B3C">tusk</text>
+</svg>

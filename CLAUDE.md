@@ -1,0 +1,112 @@
+# Tusk
+
+Tusk is a self-hosted, single-user web client for PostgreSQL, built with
+Django. It borrows the everyday workflow of native clients (connect, browse,
+query, edit rows) with its own name and look. The plan, roadmap and spec
+answers live in the project's plan doc; this file holds the rules for working
+in the code.
+
+## Baseline target
+
+This project's Baseline target is **Baseline Widely available**.
+
+- Use features that are Baseline Widely available freely.
+- Newer features (Newly available or Limited availability), such as CSS
+  anchor positioning, customizable `<select>`, `scheduler.yield()` or the
+  `setHTML()` sanitizer, are allowed only as progressive enhancement: wrap
+  them in `@supports` / feature detection so the page still works without
+  them. Load polyfills conditionally, never unconditionally.
+- Volatile features and origin trials are off.
+
+## Frontend: Chrome's Modern Web Guidance
+
+The UI follows [Chrome's Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance):
+reach for built-in HTML and CSS before JavaScript. The guidance's Claude Code
+plugin (`modern-web-guidance@googlechrome`) is enabled in
+`.claude/settings.json`; use its skills when writing templates, CSS or JS.
+
+- Server-rendered Django templates + HTMX for navigation, forms and partial
+  updates. JavaScript only in small islands (the SQL editor and the data grid,
+  from phases 3 and 2). No SPA framework, no build step needed at runtime.
+- Modals are `<dialog>` with `showModal()`; menus and pickers use the
+  `popover` attribute with `popovertarget`; disclosures use
+  `<details>`/`<summary>`. Position menus with CSS anchor positioning inside
+  `@supports`, with a plain fallback.
+- `<button>` for actions, `<a>` only for navigation; `type="button"` on
+  non-submit buttons.
+- Theme follows the OS: `color-scheme: light dark` and `light-dark()` tokens
+  on `:root` in `tusk/static/tusk/css/tusk.css`. Add colours as tokens, never
+  as one-off values.
+- Accessibility: one `<h1>` per page, landmarks (`header`, `nav`, `main`),
+  every control labelled (`<label for>`), hints and errors linked with
+  `aria-describedby`, visible `:focus-visible` at 3:1 contrast or better, no
+  positive `tabindex`, never disable zoom.
+- Performance: INP is the main metric. Keep handlers short, batch DOM reads
+  before writes, and yield in long loops. Big grids use
+  `content-visibility: auto` on row groups.
+- Forms render through `tusk/templates/_field.html` (Django's field group),
+  which puts the label, hint and errors above the input.
+
+## Security rules (this app is a remote SQL shell)
+
+- Every view requires login (`LoginRequiredMiddleware`). Mark the rare public
+  view with `@login_not_required` and justify it in review.
+- **Database values are untrusted.** Never use `|safe` or `mark_safe` on table
+  data, column names or comments. The strict CSP (`SECURE_CSP` in
+  `config/settings.py`) allows no inline scripts, inline styles or eval: put
+  code in static files and load them with `{% csp_nonce_attr %}`. Don't add
+  `style=""` attributes.
+- **SQL against target servers** goes through `tusk/core/pg/`, uses psycopg 3
+  directly (never the ORM), and is built only with `psycopg.sql`
+  (`Identifier`, `Literal`, placeholders). No f-strings or `%` formatting of
+  SQL, ever. Add hostile-identifier tests for any new SQL builder.
+- **Secrets** (passwords, SSH keys) are stored with
+  `tusk.core.fields.EncryptedTextField` and are write-only: never render them
+  back into a form, template, log line or error message.
+- Logs never contain query text, row values or secrets.
+- State changes use POST (or PATCH/DELETE via HTMX); CSRF is on, and
+  `base.html` sends the token in `hx-headers`.
+- Read-only connection profiles are enforced by Postgres
+  (`default_transaction_read_only`), not just by hiding buttons.
+
+## Layout
+
+- `config/`: settings (all deploy options come from env vars, see
+  `.env.example`), URLs, ASGI/WSGI.
+- `tusk/core/`: shared services. `crypto.py` (AES-GCM), `fields.py`,
+  `middleware.py`, `checks.py`, and `pg/` (target-server connections; no views).
+- `tusk/accounts/`: login, logout, password change, session timeouts, login
+  throttling, `ensure_user` command.
+- `tusk/templates/`, `tusk/static/tusk/`: templates, CSS, vendored htmx.
+- Future apps from the plan: `connections`, `browser`, `structure`, `sqlrunner`.
+  Every user-owned model gets an `owner` foreign key, even though v1 has one
+  user.
+
+## Commands
+
+```sh
+uv sync                                   # install
+uv run python manage.py generate_keys     # print SECRET_KEY / FIELD_ENCRYPTION_KEY
+DEBUG=1 uv run python manage.py migrate
+DEBUG=1 uv run python manage.py createsuperuser
+DEBUG=1 TUSK_HTTPS=0 FIELD_ENCRYPTION_KEY=... uv run uvicorn config.asgi:application --reload
+
+uv run pytest                             # unit tests (target-server tests skip)
+scripts/test-pg-matrix.sh                 # full suite against Postgres 14 to 18 in Docker
+uv run ruff check . && uv run ruff format .
+docker compose up --build                 # run the production image locally
+```
+
+Tests use `config.settings_test`. Target-server tests take the `target_pg`
+fixture and run once per server in `TUSK_TEST_PG_URLS` (see
+`tests/conftest.py`). CI runs them against Postgres 14, 15, 16, 17 and 18.
+
+## Conventions
+
+- Python 3.13, Django 6.1, psycopg 3. Format and lint with ruff (config in
+  `pyproject.toml`).
+- One process, one uvicorn worker: target-database pools and pinned editor
+  transactions live in process memory.
+- Settings that operators may change are env vars read in `config/settings.py`
+  via `tusk.core.env`, documented in `.env.example`.
+- Write UI copy in plain, sentence-case English.

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Sign in · Tusk{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+  <main class="auth-card">
+    <div class="auth-card__brand">
+      <img src="{% static 'tusk/img/tusk-mark.svg' %}" alt="" width="48" height="48">
+      <span class="brand__word brand__word--large">tusk</span>
+    </div>
+    <h1 class="auth-card__title">Sign in</h1>
+    {% include "_messages.html" %}
+    <form method="post" class="form" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="form__errors" role="alert" id="form-errors">
+          {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+      {% endif %}
+      {% include "_field.html" with field=form.username %}
+      {% include "_field.html" with field=form.password %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="button button--primary button--block">Sign in</button>
+    </form>
+  </main>
+{% endblock %}

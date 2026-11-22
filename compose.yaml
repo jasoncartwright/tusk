@@ -1,0 +1,23 @@
+# Run Tusk locally:  cp .env.example .env  (fill it in), then  docker compose up -d
+# It listens on 127.0.0.1:8000 only. Reach it remotely through a VPN or
+# Tailscale (for example `tailscale serve --bg 8000`), never the open internet.
+services:
+  tusk:
+    build: .
+    image: ghcr.io/jasoncartwright/tusk:latest
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - tusk-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  tusk-data:

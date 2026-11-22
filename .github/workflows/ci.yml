@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - name: Django system checks (deploy)
+        env:
+          SECRET_KEY: ci-only-secret-key-${{ github.run_id }}-not-for-production-use-0123456789
+          FIELD_ENCRYPTION_KEY: Y2ktb25seS1rZXktY2ktb25seS1rZXktY2ktb25seSE
+        run: uv run python manage.py check --deploy --fail-level WARNING
+      - name: No missing migrations
+        env:
+          SECRET_KEY: ci-only
+          FIELD_ENCRYPTION_KEY: Y2ktb25seS1rZXktY2ktb25seS1rZXktY2ktb25seSE
+        run: uv run python manage.py makemigrations --check --dry-run
+
+  test:
+    name: Tests (Postgres ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["14", "15", "16", "17", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TUSK_TEST_PG_URLS: ${{ matrix.postgres }}=postgresql://postgres:postgres@localhost:5432/postgres
+      TUSK_REQUIRE_PG: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: tusk:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start and sign in
+        run: |
+          docker run --rm tusk:ci keys > tusk.env
+          printf 'TUSK_HTTPS=0\nTUSK_USERNAME=ci\nTUSK_PASSWORD=ci-password-long-enough-42\n' >> tusk.env
+          docker run -d --name tusk --env-file tusk.env -p 127.0.0.1:8000:8000 \
+            --read-only --tmpfs /tmp --cap-drop ALL tusk:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/healthz && break
+            sleep 1
+          done
+          test "$(docker inspect -f '{{.State.Running}}' tusk)" = true
+          # Anonymous requests are sent to the login page.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)" = 302
+          # Sign in with the user created from the environment.
+          curl -fsS -c jar -b jar http://127.0.0.1:8000/accounts/login/ -o login.html
+          token=$(grep -o 'name="csrfmiddlewaretoken" value="[^"]*"' login.html | sed 's/.*value="//;s/"$//')
+          code=$(curl -s -o /dev/null -w '%{http_code}' -c jar -b jar \
+            -H 'Referer: http://127.0.0.1:8000/accounts/login/' \
+            --data-urlencode "csrfmiddlewaretoken=$token" \
+            --data-urlencode username=ci --data-urlencode password=ci-password-long-enough-42 \
+            http://127.0.0.1:8000/accounts/login/)
+          test "$code" = 302
+          curl -fsS -b jar http://127.0.0.1:8000/ | grep -q "Welcome to Tusk"
+      - name: Logs
+        if: always()
+        run: docker logs tusk || true
