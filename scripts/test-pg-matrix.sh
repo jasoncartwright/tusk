@@ -19,5 +19,5 @@ done
 status=0
 TUSK_TEST_PG_URLS="$urls" TUSK_REQUIRE_PG=1 uv run pytest "$@" || status=$?
 
-if [ "$down" = 1 ]; then docker compose -f compose.test.yaml down; fi
+if [ "$down" = 1 ]; then docker compose -f compose.test.yaml down -v; fi
 exit "$status"

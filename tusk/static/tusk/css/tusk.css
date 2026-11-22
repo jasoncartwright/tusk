@@ -43,6 +43,8 @@
     --text: light-dark(var(--slate-800), #E9E4DA);
     --text-muted: light-dark(var(--slate-600), var(--slate-400));
     --border: light-dark(var(--ivory-300), var(--slate-700));
+    /* Form control edges: at least 3:1 against the page (WCAG 1.4.11). */
+    --border-control: light-dark(#8A7F6C, var(--slate-400));
     --accent: light-dark(var(--amber-700), var(--amber-500));
     --accent-fill: var(--amber-500);
     --accent-on: var(--slate-800);
@@ -70,7 +72,7 @@
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: none; text-size-adjust: none; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     min-block-size: 100dvh;
     background: var(--bg);
@@ -88,10 +90,6 @@
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    :root { interpolate-size: allow-keywords; }
   }
 }
 
@@ -139,7 +137,15 @@
     .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .sidebar { border-inline-end: 0; border-block-end: 1px solid var(--border); }
     .content { padding: var(--space-4); }
-    .user-button__name { display: none; }
+    /* Hidden visually, still the button's accessible name. */
+    .user-button__name {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .auth {
@@ -192,7 +198,7 @@
     anchor-name: --user-button;
   }
   .user-button:hover { border-color: var(--slate-600); }
-  .user-button:focus-visible { outline-color: var(--amber-500); }
+  .topbar :focus-visible { outline-color: var(--amber-500); }
   .user-button__avatar {
     display: grid;
     place-items: center;
@@ -307,7 +313,7 @@
   .field input {
     inline-size: 100%;
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-small);
     background: var(--surface-sunken);
     accent-color: var(--accent-fill);
@@ -321,7 +327,7 @@
     justify-content: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-small);
     background: var(--surface);
     color: var(--text);

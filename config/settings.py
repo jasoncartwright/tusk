@@ -5,7 +5,7 @@ Every deploy-time option comes from an environment variable. See
 """
 
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
@@ -23,8 +23,8 @@ if not SECRET_KEY:
         SECRET_KEY = "insecure-dev-only-secret-key"  # noqa: S105
     else:
         raise ImproperlyConfigured(
-            "SECRET_KEY is not set. Run `python manage.py generate_keys` "
-            "(or `docker run --rm tusk keys`) and put the output in your .env file."
+            "SECRET_KEY is not set. Run `uv run python manage.py generate_keys` "
+            "(or `docker compose run --rm tusk keys`) and put the output in your .env file."
         )
 
 # One or more base64url-encoded 32-byte AES keys, comma separated. The first
@@ -96,15 +96,21 @@ def _database_from_url(url: str) -> dict:
     parts = urlsplit(url)
     if parts.scheme not in {"postgres", "postgresql"}:
         raise ImproperlyConfigured("TUSK_DATABASE_URL must be a postgresql:// URL.")
+    try:
+        port = parts.port
+    except ValueError:
+        raise ImproperlyConfigured("TUSK_DATABASE_URL has an invalid port.") from None
     return {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": unquote(parts.path.lstrip("/")),
         "USER": unquote(parts.username or ""),
         "PASSWORD": unquote(parts.password or ""),
-        "HOST": parts.hostname or "",
-        "PORT": str(parts.port or ""),
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
+        "HOST": unquote(parts.hostname or ""),
+        "PORT": str(port or ""),
+        # Query parameters (sslmode, sslrootcert, ...) go to libpq as-is.
+        "OPTIONS": dict(parse_qsl(parts.query)),
+        # Persistent connections don't suit ASGI; keep the default of 0.
+        "CONN_MAX_AGE": 0,
     }
 
 
@@ -166,6 +172,9 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "tusk",
+        # Room for many failure counters, so a flood of junk usernames can't
+        # cull a real lockout out of the cache.
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
     }
 }
 

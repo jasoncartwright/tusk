@@ -134,3 +134,9 @@ def test_rotate_encryption_key(settings, capsys):
     settings.FIELD_ENCRYPTION_KEY = KEY_B  # old key gone
     fresh = Secretive.objects.get(pk=old.pk)
     assert (fresh.secret, fresh.other_secret) == ("one", "two")
+
+
+def test_form_field_never_renders_the_secret():
+    field = Secretive._meta.get_field("secret").formfield()
+    html = field.widget.render("secret", "pa55word")
+    assert "pa55word" not in html and 'type="password"' in html

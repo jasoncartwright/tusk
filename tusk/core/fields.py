@@ -36,6 +36,18 @@ class EncryptedTextField(models.TextField):
             return value
         return crypto.encrypt(value, purpose=self.purpose)
 
+    def formfield(self, **kwargs):
+        # Write-only in forms: never render the stored secret back to the browser.
+        from django import forms
+
+        defaults = {
+            "form_class": forms.CharField,
+            "widget": forms.PasswordInput(render_value=False),
+            "strip": False,
+        }
+        defaults.update(kwargs)
+        return super().formfield(**defaults)
+
     def value_to_string(self, obj):
         # Keep secrets out of dumpdata / serializers.
         return ""

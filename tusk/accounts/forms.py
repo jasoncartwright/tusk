@@ -30,7 +30,10 @@ class TuskAuthenticationForm(AuthenticationForm):
         except forms.ValidationError:
             ratelimit.record_failure(username, address)
             raise
-        ratelimit.clear(username, address)
+        # super().clean() returns quietly when a field (say, the password) is
+        # missing, so only clear the counters after a real authentication.
+        if self.get_user() is not None:
+            ratelimit.clear(username, address)
         return cleaned
 
 

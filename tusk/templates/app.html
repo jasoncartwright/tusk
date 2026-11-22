@@ -9,7 +9,7 @@
       <span class="brand__word">tusk</span>
     </a>
     <div class="topbar__context">{% block topbar_context %}{% endblock %}</div>
-    <button type="button" class="user-button" popovertarget="user-menu" aria-haspopup="menu">
+    <button type="button" class="user-button" popovertarget="user-menu">
       <span class="user-button__avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
       <span class="user-button__name">{{ user.get_username }}</span>
     </button>
@@ -23,7 +23,12 @@
   </header>
   <div class="shell">
     <nav class="sidebar" aria-label="Connections and objects">
-      {% block sidebar %}{% endblock %}
+      {% block sidebar %}
+        <div class="sidebar__section">
+          <h2 class="sidebar__heading">Connections</h2>
+          <p class="sidebar__empty">None saved yet.</p>
+        </div>
+      {% endblock %}
     </nav>
     <main id="main" class="content" tabindex="-1">
       {% include "_messages.html" %}

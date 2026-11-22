@@ -128,3 +128,44 @@ def test_password_change(signed_in, user, password):
     assert user.check_password(new)
     # Django keeps the current session signed in after a password change.
     assert signed_in.get(HOME).status_code == 200
+
+
+def test_empty_password_does_not_reset_lockout(client, user, password, settings):
+    settings.TUSK_LOGIN_MAX_FAILURES = 3
+    for _ in range(2):
+        client.post(LOGIN, {"username": user.username, "password": "wrong"})
+    client.post(LOGIN, {"username": user.username, "password": ""})
+    client.post(LOGIN, {"username": user.username, "password": "wrong"})
+    response = client.post(LOGIN, {"username": user.username, "password": password})
+    assert "Too many failed sign-in attempts" in response.content.decode()
+
+
+def test_look_alike_usernames_share_one_counter(client, django_user_model, settings):
+    settings.TUSK_LOGIN_MAX_FAILURES = 3
+    django_user_model.objects.create_user(username="admin", password="a-long-test-password-123")
+    for _ in range(3):
+        client.post(LOGIN, {"username": "admin", "password": "wrong"}, REMOTE_ADDR="10.0.0.1")
+    # Mathematical bold "a" NFKC-normalises to "a": same account, same lock.
+    response = client.post(
+        LOGIN,
+        {"username": "\U0001d41admin", "password": "a-long-test-password-123"},
+        REMOTE_ADDR="10.0.0.2",
+    )
+    assert "Too many failed sign-in attempts" in response.content.decode()
+
+
+def test_password_change_signs_out_other_sessions(signed_in, user, password):
+    from django.test import Client
+
+    other = Client()
+    assert other.login(username=user.username, password=password)
+    new = "another-long-password-456"
+    signed_in.post(
+        reverse("accounts:password_change"),
+        {"old_password": password, "new_password1": new, "new_password2": new},
+    )
+    assert other.get(HOME).status_code == 302
+    assert (
+        "have been signed out"
+        in signed_in.get(reverse("accounts:password_change_done")).content.decode()
+    )

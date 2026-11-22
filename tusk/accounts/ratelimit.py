@@ -7,6 +7,7 @@ the right password. A successful sign-in clears both counters.
 """
 
 import hashlib
+import unicodedata
 
 from django.conf import settings
 from django.core.cache import cache
@@ -15,13 +16,22 @@ _PREFIX = "tusk:login-failures"
 
 
 def client_address(request) -> str:
-    # uvicorn rewrites REMOTE_ADDR from X-Forwarded-For only for proxies listed
-    # in FORWARDED_ALLOW_IPS, so this is safe to trust as-is.
+    # uvicorn rewrites REMOTE_ADDR from X-Forwarded-For only when the direct
+    # peer is listed in FORWARDED_ALLOW_IPS. compose.yaml sets that to the
+    # Docker network gateway, which is where a proxy on the host (Caddy,
+    # `tailscale serve`) connects from; the port is bound to 127.0.0.1, so
+    # only host processes can reach it and claim a forwarded address.
     return request.META.get("REMOTE_ADDR") or "unknown"
 
 
+def normalise_username(username: str) -> str:
+    """Match the spelling Django authenticates (UsernameField applies NFKC),
+    so look-alike spellings of one name share one counter."""
+    return unicodedata.normalize("NFKC", username).strip().casefold()
+
+
 def _keys(username: str, address: str) -> list[str]:
-    name = hashlib.sha256(username.strip().lower().encode()).hexdigest()
+    name = hashlib.sha256(normalise_username(username).encode()).hexdigest()
     return [f"{_PREFIX}:user:{name}", f"{_PREFIX}:addr:{address}"]
 
 

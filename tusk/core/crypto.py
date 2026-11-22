@@ -62,8 +62,8 @@ def parse_keys(value: str) -> list[Key]:
     parts = [part.strip() for part in value.split(",") if part.strip()]
     if not parts:
         raise ImproperlyConfigured(
-            "FIELD_ENCRYPTION_KEY is not set. Run `python manage.py generate_keys` "
-            "and put the output in your .env file."
+            "FIELD_ENCRYPTION_KEY is not set. Run `uv run python manage.py generate_keys` "
+            "(or `docker compose run --rm tusk keys`) and put the output in your .env file."
         )
     keys: list[Key] = []
     seen: set[str] = set()

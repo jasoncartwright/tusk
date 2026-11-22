@@ -84,3 +84,27 @@ async def test_hostile_identifiers_round_trip(target_pg, name):
                 [name],
             )
             assert (await cur.fetchone())[0] == name
+
+
+def test_user_options_are_kept_but_cannot_override_tusk():
+    from psycopg.conninfo import conninfo_to_dict
+
+    conninfo = build_conninfo(
+        "host=db options='-c search_path=app -c default_transaction_read_only=off'",
+        SessionOptions(read_only=True),
+    )
+    options = conninfo_to_dict(conninfo)["options"]
+    assert options.startswith("-c search_path=app")
+    assert options.rindex("default_transaction_read_only=on") > options.index("=off")
+
+
+async def test_user_options_survive_on_a_real_server(target_pg):
+    _, url = target_pg
+    from psycopg.conninfo import make_conninfo
+
+    with_path = make_conninfo(url, options="-c search_path=tusk_test,public")
+    async with await connect(with_path, SessionOptions(read_only=True)) as conn:
+        async with conn.cursor() as cur:
+            await cur.execute("SELECT current_setting('search_path')")
+            assert (await cur.fetchone())[0] == "tusk_test,public"
+        assert (await server_info(conn)).read_only

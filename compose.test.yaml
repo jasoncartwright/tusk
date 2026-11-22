@@ -1,10 +1,11 @@
 # Target Postgres servers for the test suite, one per supported major version.
 # scripts/test-pg-matrix.sh starts these and runs pytest against all of them.
+# Data lives in tmpfs (Postgres 18 moved its data directory, hence two paths).
 x-postgres: &postgres
   environment:
     POSTGRES_PASSWORD: postgres
   tmpfs:
-    - /var/lib/postgresql
+    - /var/lib/postgresql/data
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -U postgres"]
     interval: 1s
@@ -16,4 +17,9 @@ services:
   pg15: { <<: *postgres, image: "postgres:15-alpine", ports: ["127.0.0.1:5415:5432"] }
   pg16: { <<: *postgres, image: "postgres:16-alpine", ports: ["127.0.0.1:5416:5432"] }
   pg17: { <<: *postgres, image: "postgres:17-alpine", ports: ["127.0.0.1:5417:5432"] }
-  pg18: { <<: *postgres, image: "postgres:18-alpine", ports: ["127.0.0.1:5418:5432"] }
+  pg18:
+    <<: *postgres
+    image: "postgres:18-alpine"
+    ports: ["127.0.0.1:5418:5432"]
+    tmpfs:
+      - /var/lib/postgresql

@@ -8,7 +8,9 @@ Every connection Tusk opens sets, at session start:
   so writes are refused by Postgres itself, not just hidden in the UI.
 
 The settings travel in the libpq ``options`` startup parameter, so they are in
-force before the first statement runs.
+force before the first statement runs. A statement such as ``SET
+default_transaction_read_only = off`` can still change them later in the
+session; the query editor (phase 3) must refuse that on read-only profiles.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import psycopg
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 APPLICATION_NAME = "tusk"
 DEFAULT_CONNECT_TIMEOUT = 10
@@ -52,12 +54,18 @@ class ServerInfo:
 
 
 def build_conninfo(conninfo: str, options: SessionOptions) -> str:
-    """Merge Tusk's session settings into a user-supplied conninfo or URL."""
+    """Merge Tusk's session settings into a user-supplied conninfo or URL.
+
+    Any ``options`` the user already set (say ``-c search_path=app``) are
+    kept; Tusk's settings come after them, and the last ``-c`` wins, so a
+    user can't switch off read-only or the timeout this way.
+    """
+    existing = conninfo_to_dict(conninfo).get("options", "")
     return make_conninfo(
         conninfo,
         application_name=options.application_name,
         connect_timeout=options.connect_timeout,
-        options=options.startup_options(),
+        options=f"{existing} {options.startup_options()}".strip(),
     )
 
 
