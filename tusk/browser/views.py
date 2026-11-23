@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 
 import psycopg
+from django.conf import settings
 from django.http import Http404, HttpResponseBadRequest, QueryDict, StreamingHttpResponse
 from django.shortcuts import aget_object_or_404, redirect
 from django.template.response import TemplateResponse
@@ -408,11 +409,24 @@ async def count(request, target: Target):
     async with services.connection(target.profile, target.db) as conn:
         rel = await _relation(conn, target)
         parsed = qp.parse(request.GET, rel)
-        total = await browse.exact_count(conn, rel, parsed.query)
+        total, timed_out = None, False
+        try:
+            total = await browse.exact_count(
+                conn, rel, parsed.query, timeout_ms=settings.TUSK_COUNT_TIMEOUT_MS
+            )
+        except psycopg.errors.QueryCanceled:
+            timed_out = True
     return TemplateResponse(
         request,
         "browser/_count.html",
-        _base(target, rel=rel, total=total, filtered=parsed.query.is_filtered),
+        _base(
+            target,
+            rel=rel,
+            total=total,
+            timed_out=timed_out,
+            timeout_seconds=settings.TUSK_COUNT_TIMEOUT_MS // 1000,
+            filtered=parsed.query.is_filtered,
+        ),
     )
 
 

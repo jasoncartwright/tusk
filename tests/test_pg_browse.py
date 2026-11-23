@@ -410,3 +410,15 @@ async def test_read_only_session_still_browses(target_pg):
         assert rel is not None
         page = await browse.fetch_page(conn, rel, BrowseQuery(page_size=5))
         assert len(page.rows) == 5
+
+
+async def test_count_timeout(conn):
+    rel = await make_people(conn, rows=3)
+    with pytest.raises(psycopg.errors.QueryCanceled):
+        await browse.exact_count(
+            conn, rel, BrowseQuery(where="pg_sleep(0.2) IS NOT NULL"), timeout_ms=20
+        )
+    # SET LOCAL ends with the transaction: the session timeout is back.
+    assert await browse.exact_count(conn, rel, BrowseQuery()) == 3
+    cur = await conn.execute("SHOW statement_timeout")
+    assert (await cur.fetchone())[0] == "1min"

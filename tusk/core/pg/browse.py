@@ -411,10 +411,26 @@ async def fetch_row(
     return None if record is None else _row_from(rel, record, DETAIL_LIMIT)
 
 
-async def exact_count(conn: psycopg.AsyncConnection, rel: Relation, query: BrowseQuery) -> int:
+async def exact_count(
+    conn: psycopg.AsyncConnection,
+    rel: Relation,
+    query: BrowseQuery,
+    *,
+    timeout_ms: int | None = None,
+) -> int:
+    """count(*) of the rows matching the filters.
+
+    ``timeout_ms`` caps this one statement (raising QueryCanceled), so an
+    automatic count on a huge table can't hold a pooled connection for the
+    full session timeout.
+    """
     parts, params = where_parts(rel, query)
     stmt = sql.SQL("SELECT count(*) FROM {rel}{where}").format(rel=_ident(rel), where=_where(parts))
     async with read_only(conn):
+        if timeout_ms is not None:
+            await conn.execute(
+                sql.SQL("SET LOCAL statement_timeout = {}").format(sql.Literal(int(timeout_ms))), []
+            )
         cur = await conn.execute(stmt, params)
         return (await cur.fetchone())[0]
 

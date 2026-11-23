@@ -56,10 +56,7 @@
 
   <div class="grid-toolbar">
     <p class="grid-toolbar__count" aria-live="polite">
-      <span id="row-count">
-        {% if query.is_filtered %}Filtered rows{% elif rel.estimate is not None %}About {{ rel.estimate|rows }}{% else %}Row count not known yet{% endif %}
-      </span>
-      <button type="button" class="link-button" hx-get="{{ count_url }}" hx-target="#row-count" hx-swap="innerHTML" hx-push-url="false">Count exactly</button>
+      <span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>
     </p>
     {% if page %}
       <p class="grid-toolbar__range muted">

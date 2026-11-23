@@ -1,1 +1,1 @@
-{% load humanize_tusk %}{{ total|rows }}{% if filtered %} match{% endif %}
+{% load humanize_tusk %}{% if timed_out %}{% if rel.estimate is not None and not filtered %}About {{ rel.estimate|rows }}{% else %}Too many rows to count{% endif %} <span class="muted">(counting took over {{ timeout_seconds }} s)</span>{% else %}{{ total|rows }}{% if filtered %} match{% endif %}{% endif %}

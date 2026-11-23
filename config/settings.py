@@ -240,6 +240,9 @@ TUSK_MAX_ROWS = env_int("TUSK_MAX_ROWS", 10_000)
 TUSK_STATEMENT_TIMEOUT_MS = env_int("TUSK_STATEMENT_TIMEOUT_SECONDS", 60) * 1000
 # Rows per page in the table browser: 50, 100, 200, 500 or 1000.
 TUSK_PAGE_SIZE = env_int("TUSK_PAGE_SIZE", 200)
+# The table browser counts matching rows after each page loads; a count
+# that takes longer than this gives up and shows the planner's estimate.
+TUSK_COUNT_TIMEOUT_MS = env_int("TUSK_COUNT_TIMEOUT_SECONDS", 15) * 1000
 
 
 # --- Internationalisation --------------------------------------------------
