@@ -1,0 +1,19 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F7F4EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141C27" media="(prefers-color-scheme: dark)">
+  <meta name="referrer" content="same-origin">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
+  <title>{% block title %}Tusk{% endblock %}</title>
+  <link rel="icon" href="{% static 'tusk/img/tusk-mark.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'tusk/css/tusk.css' %}" {% csp_nonce_attr %}>
+  <script src="{% static 'tusk/js/htmx.min.js' %}" defer {% csp_nonce_attr %}></script>
+</head>
+<body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% block body %}{% endblock %}
+</body>
+</html>

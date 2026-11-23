@@ -1,0 +1,13 @@
+{% extends "app.html" %}
+{% block title %}Connections · Tusk{% endblock %}
+{% block content %}
+  <section class="empty-state" aria-labelledby="welcome-title">
+    <h1 id="welcome-title">Welcome to Tusk</h1>
+    <p>Tusk is set up and you're signed in. Saved connections, the schema browser and the table grid are the next things to land here.</p>
+    <dl class="facts">
+      <div><dt>Version</dt><dd>{{ tusk_version }}</dd></div>
+      <div><dt>Signed in as</dt><dd>{{ user.get_username }}</dd></div>
+      <div><dt>Secrets at rest</dt><dd>AES-256-GCM</dd></div>
+    </dl>
+  </section>
+{% endblock %}

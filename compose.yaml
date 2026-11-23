@@ -1,0 +1,37 @@
+# Run Tusk locally:  cp .env.example .env  (fill it in), then  docker compose up -d
+# It listens on 127.0.0.1:8000 only. Reach it remotely through a VPN or
+# Tailscale (for example `tailscale serve --bg 8000`), never the open internet.
+services:
+  tusk:
+    build: .
+    image: ghcr.io/jasoncartwright/tusk:latest
+    env_file: .env
+    environment:
+      # A proxy on the host reaches the container from the network gateway.
+      # Trust its X-Forwarded-For/-Proto so the login throttle sees real
+      # client addresses. Safe because the port is bound to 127.0.0.1.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.30.0.1}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - tusk-data:/data
+    networks:
+      - tusk
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  tusk:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+volumes:
+  tusk-data:
