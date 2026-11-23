@@ -1,0 +1,11 @@
+<div id="txn-status" class="txn-status"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if txn == "open" or txn == "failed" %}
+    <span class="badge badge--txn{% if txn == 'failed' %} badge--danger{% endif %}">{% if txn == "failed" %}Transaction failed{% else %}Transaction open{% endif %}</span>
+    <form method="post" action="{{ run_url }}" hx-post="{{ run_url }}" hx-target="#results" hx-swap="innerHTML" class="txn-status__actions">
+      {% csrf_token %}
+      {% if txn == "open" %}<button type="submit" name="sql" value="COMMIT" class="button">Commit</button>{% endif %}
+      <button type="submit" name="sql" value="ROLLBACK" class="button">Roll back</button>
+    </form>
+    <span class="muted txn-status__hint">{% if txn == "failed" %}A statement failed; roll back to carry on.{% else %}Rolled back automatically if left idle.{% endif %}</span>
+  {% endif %}
+</div>

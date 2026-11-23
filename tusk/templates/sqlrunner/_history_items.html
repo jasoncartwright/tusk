@@ -1,0 +1,13 @@
+{% for h in history %}
+  <li class="history-item history-item--{{ h.status }}">
+    <a class="history-item__sql" href="{{ editor_url }}&amp;history={{ h.pk }}" data-load-url="{% url 'sqlrunner:history_sql' profile.pk h.pk %}?db={{ target.db|urlencode }}"><code>{{ h.preview }}</code></a>
+    <span class="history-item__meta muted"><time datetime="{{ h.started_at|date:'c' }}">{{ h.started_at|date:"j M, H:i" }}</time> · {{ h.duration_ms }} ms{% if h.status != "ok" %} · <span class="history-item__status">{{ h.get_status_display }}</span>{% endif %}</span>
+  </li>
+{% empty %}
+  {% if not appending %}<li class="muted">Nothing run yet{% if q %} that matches{% endif %}.</li>{% endif %}
+{% endfor %}
+{% if history_more %}{% with last=history|last %}
+  <li class="history-more">
+    <button type="button" class="link-button" hx-get="{{ history_url }}&amp;q={{ q|urlencode }}&amp;before={{ last.pk }}" hx-target="closest li" hx-swap="outerHTML">Show older</button>
+  </li>
+{% endwith %}{% endif %}

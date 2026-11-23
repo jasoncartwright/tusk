@@ -6,6 +6,7 @@
     <span class="conn-context__db" title="Database">{{ target.db }}</span>
     {% if profile.is_production %}<span class="badge badge--danger">Production</span>{% endif %}
     {% if profile.read_only %}<span class="badge badge--on-dark">Read-only</span>{% endif %}
+    <a class="conn-context__link" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}"{% if request.resolver_match.app_name == "sqlrunner" %} aria-current="page"{% endif %}>SQL editor</a>
     <form method="post" action="{% url 'connections:disconnect' profile.pk %}" class="conn-context__disconnect">
       {% csrf_token %}
       <button type="submit" class="link-button">Disconnect</button>

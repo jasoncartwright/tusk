@@ -1,0 +1,32 @@
+<dialog id="confirm-dialog" class="dialog confirm-dialog" open data-autoshow aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+  <form method="post" action="{{ run_url }}" hx-post="{{ run_url }}" hx-target="#results" hx-swap="innerHTML" class="dialog__body">
+    {% csrf_token %}
+    <h2 id="confirm-title">{% if confirm.production %}Run this on a production server?{% else %}Run this?{% endif %}</h2>
+    <div id="confirm-desc">
+      {% if confirm.production %}
+        <p><strong>{{ profile.name }}</strong> is marked as production. {% if confirm.writes == 1 %}One statement{% else %}{{ confirm.writes }} statements{% endif %} here can change data or structure.</p>
+      {% endif %}
+      {% if confirm.dangerous %}
+        <ul class="confirm-list">
+          {% for stmt, why in confirm.reasons %}<li><code>{{ stmt.summary }}</code> <span>{{ why }}</span></li>{% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+    <input type="hidden" name="sql" value="{{ sql_text }}">
+    <input type="hidden" name="offset" value="{{ offset|stringformat:'d' }}">
+    <input type="hidden" name="timeout" value="{{ timeout|stringformat:'d' }}">
+    <input type="hidden" name="mode" value="run">
+    <input type="hidden" name="confirm" value="{{ confirm.digest }}">
+    {% if confirm.production %}
+      <div class="field">
+        <label for="confirm-db">Type the database name, <code>{{ target.db }}</code>, to confirm</label>
+        {% if confirm.error %}<ul class="errorlist" id="confirm-db-error"><li>{{ confirm.error }}</li></ul>{% endif %}
+        <input type="text" id="confirm-db" name="confirm_db" required autocomplete="off" spellcheck="false" autofocus{% if confirm.error %} aria-invalid="true" aria-describedby="confirm-db-error"{% endif %}>
+      </div>
+    {% endif %}
+    <div class="form__actions">
+      <button type="submit" class="button button--danger">Run it</button>
+      <button type="button" class="button" commandfor="confirm-dialog" command="close">Don't run</button>
+    </div>
+  </form>
+</dialog>

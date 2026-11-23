@@ -18,9 +18,20 @@
   }
 
   // Open a dialog once htmx has loaded content into it (the row detail).
+  // Dialogs marked data-autoshow arrive already open (so they show without
+  // JavaScript); reopen them as modals.
+  const autoshow = (root) => {
+    for (const dialog of root.querySelectorAll("dialog[data-autoshow]")) {
+      if (!dialog.isConnected) continue;
+      dialog.close();
+      dialog.showModal();
+    }
+  };
+  autoshow(document);
   document.addEventListener("htmx:afterSwap", (event) => {
     const target = event.detail.target;
     if (target instanceof HTMLDialogElement && !target.open) target.showModal();
+    autoshow(target);
   });
 
   // "Select all rows on this page".

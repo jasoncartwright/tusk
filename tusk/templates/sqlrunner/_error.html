@@ -1,0 +1,6 @@
+<div class="notice notice--error query-error" role="alert"{% if error.position is not None %} data-error-offset="{{ error.position|stringformat:'d' }}"{% endif %}>
+  <p class="query-error__message">{{ error.message }}</p>
+  {% if error.detail %}<p>Detail: {{ error.detail }}</p>{% endif %}
+  {% if error.hint %}<p>Hint: {{ error.hint }}</p>{% endif %}
+  {% if error.sqlstate %}<p class="muted query-error__code">SQLSTATE {{ error.sqlstate }}{% if error.position is not None %}<span data-error-where></span>{% endif %}</p>{% endif %}
+</div>

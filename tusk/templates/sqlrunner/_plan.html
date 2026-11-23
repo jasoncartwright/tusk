@@ -1,0 +1,19 @@
+<section class="result plan" aria-labelledby="plan-title">
+  <header class="result__head">
+    <h2 id="plan-title" class="result__title">{% if plan.analyze %}Explain analyze{% else %}Explain{% endif %} <code>{{ outcome.statement.summary }}</code></h2>
+    <p class="result__meta muted">
+      {% if plan.planning_ms is not None %}Planning {{ plan.planning_ms|floatformat:2 }} ms{% endif %}
+      {% if plan.execution_ms is not None %} · Execution {{ plan.execution_ms|floatformat:2 }} ms{% endif %}
+    </p>
+  </header>
+  {% if plan.analyze %}<p class="muted">The statement ran so it could be timed, then was rolled back.</p>{% endif %}
+  {% if plan.root %}
+    <div class="plan-tree">{% include "sqlrunner/_plan_node.html" with node=plan.root %}</div>
+    <details class="plan-text">
+      <summary>Plan as text</summary>
+      <pre class="value">{{ plan.text }}</pre>
+    </details>
+  {% else %}
+    <p class="muted">Postgres returned no plan.</p>
+  {% endif %}
+</section>

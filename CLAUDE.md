@@ -92,8 +92,21 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   (`?db=&schema=&table=`), never the path. `core/pg/catalog.py` does the
   introspection, `core/pg/browse.py` the paging, filters and export, and
   `core/pg/pool.py` keeps one small pool per profile and database.
-- `tusk/templates/`, `tusk/static/tusk/`: templates, CSS, vendored htmx.
-- Future apps from the plan: `structure`, `sqlrunner`.
+- `tusk/sqlrunner/`: the query editor (async views), `SavedQuery` and
+  `QueryHistory`. `core/pg/sqltext.py` splits and classifies the user's SQL,
+  `core/pg/runner.py` runs it (one statement per message in pipeline mode,
+  capped text results, EXPLAIN, export), and `core/pg/editor.py` keeps one
+  pinned connection per browser session, profile and database so `BEGIN`
+  survives across runs. On read-only profiles every statement runs in a
+  transaction Tusk opens `READ ONLY` and reads from first (see runner.py);
+  keep that when changing the runner.
+- `tusk/templates/`, `tusk/static/tusk/`: templates, CSS, vendored htmx and
+  CodeMirror (`static/tusk/vendor/codemirror.js`, built from `frontend/`
+  with `npm ci && npm run build`; the output is committed, so there is no
+  Node at runtime). The editor glue is hand-written in
+  `static/tusk/js/editor.js`. CodeMirror injects unlayered styles, so CSS
+  that overrides it sits outside the cascade layers in `tusk.css`.
+- Future apps from the plan: `structure`.
   Every user-owned model gets an `owner` foreign key, even though v1 has one
   user.
 

@@ -1,0 +1,17 @@
+<section id="history-panel" class="side-panel" hx-get="{{ history_url }}" hx-trigger="tusk:history from:body" hx-swap="outerHTML" hx-select="#history-panel">
+  <h2 class="side-heading">History</h2>
+  {% if history_enabled %}
+    <form class="history-search" role="search" method="get" action="{{ history_url }}"
+          hx-get="{{ history_url }}" hx-target="#history-panel" hx-swap="outerHTML"
+          hx-trigger="input changed delay:300ms from:find input, search from:find input, submit">
+      <input type="hidden" name="db" value="{{ target.db }}">
+      <label for="history-q" class="visually-hidden">Search history</label>
+      <input type="search" id="history-q" name="q" value="{{ q }}" placeholder="Search history" autocomplete="off" spellcheck="false">
+    </form>
+    <ol class="history-list">
+      {% include "sqlrunner/_history_items.html" %}
+    </ol>
+  {% else %}
+    <p class="muted">History is turned off on this server.</p>
+  {% endif %}
+</section>

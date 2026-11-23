@@ -10,7 +10,8 @@ Every connection Tusk opens sets, at session start:
 The settings travel in the libpq ``options`` startup parameter, so they are in
 force before the first statement runs. A statement such as ``SET
 default_transaction_read_only = off`` can still change them later in the
-session; the query editor (phase 3) must refuse that on read-only profiles.
+session; the query editor guards against that on read-only profiles (see
+``runner.py``).
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ class SessionOptions:
     statement_timeout_ms: int = 60_000
     application_name: str = APPLICATION_NAME
     connect_timeout: int = DEFAULT_CONNECT_TIMEOUT
+    # 0 leaves the server default. The query editor sets it so an abandoned
+    # transaction is rolled back by Postgres itself.
+    idle_in_transaction_timeout_ms: int = 0
 
     def startup_options(self) -> str:
         """The libpq ``options`` value carrying the session settings."""
@@ -38,6 +42,10 @@ class SessionOptions:
         settings = [f"-c statement_timeout={int(self.statement_timeout_ms)}"]
         if self.read_only:
             settings.append("-c default_transaction_read_only=on")
+        if self.idle_in_transaction_timeout_ms > 0:
+            settings.append(
+                f"-c idle_in_transaction_session_timeout={int(self.idle_in_transaction_timeout_ms)}"
+            )
         return " ".join(settings)
 
 

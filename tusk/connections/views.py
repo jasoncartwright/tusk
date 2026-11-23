@@ -9,6 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
+from tusk.core.pg.editor import sessions
 from tusk.core.pg.pool import pools, vault
 
 from . import services
@@ -50,6 +51,7 @@ async def connection_delete(request, pk):
     profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
     name = profile.name
     await pools.close_profile(user.pk, profile.pk)
+    await sessions.close_where(user.pk, profile.pk)
     vault.forget(user.pk, profile.pk)
     await profile.adelete()
     messages.success(request, f"Deleted “{name}”.")
@@ -125,6 +127,7 @@ async def connection_disconnect(request, pk):
     user = await request.auser()
     profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
     await pools.close_profile(user.pk, profile.pk)
+    await sessions.close_where(user.pk, profile.pk)
     vault.forget(user.pk, profile.pk)
     messages.info(request, f"Disconnected from “{profile.name}”.")
     return redirect("connections:list")
