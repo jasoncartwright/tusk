@@ -36,6 +36,16 @@ database passwords can't be decrypted without it. To rotate it, put a new key
 first in `FIELD_ENCRYPTION_KEY` with the old one after a comma, restart, run
 `manage rotate_encryption_key`, then remove the old key.
 
+### Coolify, over Tailscale only
+
+[`compose.coolify.yaml`](compose.coolify.yaml) runs Tusk next to a Tailscale
+container that joins your tailnet as its own device and serves Tusk at
+`https://tusk.<tailnet>.ts.net`. Nothing is published on the host. In Coolify,
+add an application from this repo with the Docker Compose build pack and
+`/compose.coolify.yaml` as the compose file, leave every domain empty, and set
+the variables listed at the top of that file. Tailscale needs MagicDNS and
+HTTPS certificates turned on for the tailnet.
+
 Every option is listed in [`.env.example`](.env.example).
 
 ## Security model
