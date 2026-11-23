@@ -1,0 +1,14 @@
+{% if confirm %}
+  {% include "sqlrunner/_confirm.html" %}
+{% elif outcome.lost %}
+  <p class="notice notice--error" role="alert">Your open transaction was rolled back, because the editor sat idle too long or the connection dropped. Nothing was run, so check what you expected that transaction to do before running it again.</p>
+{% elif outcome.message %}
+  <p class="notice notice--error" role="alert">{{ outcome.message }}</p>
+{% elif outcome.plan %}
+  {% include "sqlrunner/_plan.html" with plan=outcome.plan %}
+{% elif outcome.error %}
+  {% include "sqlrunner/_error.html" with error=outcome.error %}
+{% elif outcome.run %}
+  {% include "sqlrunner/_run.html" with run=outcome.run %}
+{% endif %}
+{% if outcome.reconnected %}<p class="notice">Reconnected to the server. Settings and temporary tables from earlier runs are gone.</p>{% endif %}

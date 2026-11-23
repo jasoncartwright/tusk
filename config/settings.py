@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "tusk.accounts",
     "tusk.connections",
     "tusk.browser",
+    "tusk.sqlrunner",
 ]
 
 MIDDLEWARE = [
@@ -238,6 +239,17 @@ STORAGES = {
 
 TUSK_MAX_ROWS = env_int("TUSK_MAX_ROWS", 10_000)
 TUSK_STATEMENT_TIMEOUT_MS = env_int("TUSK_STATEMENT_TIMEOUT_SECONDS", 60) * 1000
+# The query editor lets a run pick a longer timeout, up to this.
+TUSK_MAX_STATEMENT_TIMEOUT_MS = max(
+    env_int("TUSK_MAX_STATEMENT_TIMEOUT_SECONDS", 300) * 1000, TUSK_STATEMENT_TIMEOUT_MS
+)
+# An editor connection idle this long is closed, rolling back any open
+# transaction.
+TUSK_EDITOR_IDLE_SECONDS = env_int("TUSK_EDITOR_IDLE_MINUTES", 10) * 60
+# Query history: kept this many days (0 turns history off), and at most this
+# many runs per connection.
+TUSK_HISTORY_DAYS = env_int("TUSK_HISTORY_DAYS", 90)
+TUSK_HISTORY_MAX_ENTRIES = env_int("TUSK_HISTORY_MAX_ENTRIES", 5000)
 # Rows per page in the table browser: 50, 100, 200, 500 or 1000.
 TUSK_PAGE_SIZE = env_int("TUSK_PAGE_SIZE", 200)
 # The table browser counts matching rows after each page loads; a count

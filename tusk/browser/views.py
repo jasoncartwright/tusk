@@ -116,7 +116,7 @@ def _error(request, target: Target, message: str, status: int):
     )
 
 
-async def _sidebar(request, conn, target: Target, *, open_schema: str = "") -> dict:
+async def sidebar_context(request, conn, target: Target, *, open_schema: str = "") -> dict:
     show_system = bool(await request.session.aget(SHOW_SYSTEM_KEY, False))
     databases = await catalog.list_databases(conn)
     schemas = await catalog.list_schemas(conn, include_system=show_system)
@@ -133,12 +133,16 @@ async def _sidebar(request, conn, target: Target, *, open_schema: str = "") -> d
     groups = []
     if open_schema:
         groups = catalog.group_objects(await catalog.list_objects(conn, [open_schema]))
+    from tusk.sqlrunner.views import saved_queries_for
+
+    user = await request.auser()
     return {
         "databases": databases,
         "schemas": schemas,
         "open_schema": open_schema,
         "open_groups": groups,
         "show_system": show_system,
+        "saved_queries": await saved_queries_for(user, target.profile),
     }
 
 
@@ -151,7 +155,7 @@ def _base(target: Target, **extra) -> dict:
 async def home(request, target: Target):
     """Database overview: its schemas and how many objects each holds."""
     async with services.connection(target.profile, target.db) as conn:
-        sidebar = await _sidebar(request, conn, target)
+        sidebar = await sidebar_context(request, conn, target)
         objects = await catalog.list_objects(conn, [s.name for s in sidebar["schemas"]])
     counts: dict[str, dict[str, int]] = {}
     for obj in objects:
@@ -170,7 +174,7 @@ async def schema(request, target: Target):
     async with services.connection(target.profile, target.db) as conn:
         if not await catalog.schema_exists(conn, target.schema):
             raise Http404("No such schema.")
-        sidebar = await _sidebar(request, conn, target, open_schema=target.schema)
+        sidebar = await sidebar_context(request, conn, target, open_schema=target.schema)
         objects = await catalog.list_objects(conn, [target.schema])
     return TemplateResponse(
         request,
@@ -194,7 +198,7 @@ async def sidebar(request, target: Target):
                 "browser/_sidebar_groups.html",
                 _base(target, groups=catalog.group_objects(objects), schema_name=target.schema),
             )
-        side = await _sidebar(request, conn, target, open_schema=target.schema)
+        side = await sidebar_context(request, conn, target, open_schema=target.schema)
         results = []
         if q:
             names = [s.name for s in side["schemas"]]
@@ -272,7 +276,9 @@ async def table(request, target: Target):
         except BrowseError as exc:
             query_error = str(exc)
         sidebar = (
-            None if grid_only else await _sidebar(request, conn, target, open_schema=rel.schema)
+            None
+            if grid_only
+            else await sidebar_context(request, conn, target, open_schema=rel.schema)
         )
     await _remember(request, target, parsed)
     context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))

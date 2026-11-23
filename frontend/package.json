@@ -1,0 +1,19 @@
+{
+  "name": "tusk-frontend",
+  "private": true,
+  "description": "Builds the vendored CodeMirror bundle (tusk/static/tusk/vendor/codemirror.js). Not needed at runtime.",
+  "scripts": {
+    "build": "esbuild codemirror.js --bundle --format=iife --global-name=TuskCM --minify --target=es2020 --legal-comments=none --outfile=../tusk/static/tusk/vendor/codemirror.js"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-sql": "6.10.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@lezer/highlight": "1.2.5",
+    "esbuild": "0.28.2"
+  }
+}

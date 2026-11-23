@@ -21,3 +21,14 @@ class Ident(sql.Identifier):
 
     def as_bytes(self, context: AdaptContext | None = None) -> bytes:
         return super().as_bytes(context).replace(b"%", b"%%")
+
+
+def user_sql(text: str) -> sql.SQL:
+    """SQL the user typed in the editor, for a query executed with parameters.
+
+    The text is the user's own SQL by design (like the raw WHERE box), so it
+    is not escaped as a value; only its ``%`` signs are doubled, so psycopg
+    passes them through instead of reading placeholders. Execute the result
+    with a parameter list (``[]``), as with :class:`Ident`.
+    """
+    return sql.SQL(text.replace("%", "%%"))

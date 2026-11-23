@@ -1,0 +1,82 @@
+{% extends "browser/base.html" %}
+{% load static %}
+{% block title %}SQL editor · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <div class="editor-page" id="editor-page"
+       data-completions-url="{{ completions_url }}"
+       data-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}"
+       data-run-url="{{ run_url }}"
+       data-save-url="{{ save_url }}"
+       {% if from_server %}data-from-server{% endif %}>
+    <div class="page-head page-head--editor">
+      <h1>SQL editor</h1>
+      {% include "sqlrunner/_txn.html" %}
+    </div>
+    <div class="editor-layout">
+      <div class="editor-main">
+        <form id="editor-form" class="editor-form" method="post" action="{{ run_url }}"
+              hx-post="{{ run_url }}" hx-target="#results" hx-swap="innerHTML"
+              hx-disabled-elt="#editor-form .editor-toolbar__run button">
+          {% csrf_token %}
+          <input type="hidden" name="offset" value="0">
+          <input type="hidden" name="saved_id" id="saved-id" value="{{ saved.pk|default:'' }}">
+          <div class="field editor-field">
+            <label for="sql" id="sql-label">Query</label>
+            <div class="helptext" id="sql-hint">
+              <span data-js-hint hidden>Run executes the selection, or the statement under the cursor (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd>; add <kbd>Shift</kbd> to run everything).</span>
+              <span data-nojs-hint>Run executes the whole script.</span>
+              Auto-commit, unless you start a transaction with BEGIN.{% if profile.read_only %} This connection is read-only.{% endif %}
+            </div>
+            <textarea name="sql" id="sql" class="editor-textarea" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="sql-hint">{{ sql }}</textarea>
+          </div>
+          <div class="editor-toolbar">
+            <span class="editor-toolbar__run">
+              <button type="submit" name="mode" value="run" class="button button--primary" data-run>Run</button>
+              <button type="submit" name="mode" value="run" class="button" data-all data-js-only hidden>Run all</button>
+              <button type="submit" name="mode" value="explain" class="button">Explain</button>
+              <button type="submit" name="mode" value="analyze" class="button" title="Runs the statement to time it, then rolls it back">Explain analyze</button>
+            </span>
+            <button type="submit" form="cancel-form" class="button button--danger editor-cancel">Cancel</button>
+            <span class="editor-running muted" aria-hidden="true">Running…</span>
+            <span class="editor-toolbar__end">
+              <label for="timeout">Timeout</label>
+              <select name="timeout" id="timeout">
+                {% for value, label in timeouts %}<option value="{{ value }}"{% if value == timeout %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+            </span>
+          </div>
+          <details class="save-query" id="save-query"{% if save_error %} open{% endif %}>
+            <summary>{% if saved %}Save changes to “{{ saved.name }}”{% else %}Save query{% endif %}</summary>
+            {% include "sqlrunner/_save_form.html" %}
+          </details>
+        </form>
+        <form id="cancel-form" method="post" action="{{ cancel_url }}" hx-post="{{ cancel_url }}" hx-swap="none">{% csrf_token %}</form>
+        <section id="results" class="results" aria-live="polite" aria-label="Results">
+          {% if outcome or confirm %}
+            {% include "sqlrunner/_outcome_body.html" %}
+          {% else %}
+            <p class="muted results__empty">Results show here. At most {{ max_rows|stringformat:"d" }} rows per result are shown; download a query to get every row.</p>
+          {% endif %}
+        </section>
+      </div>
+      <aside class="editor-side" aria-label="Saved queries and history">
+        <section id="saved-queries" class="side-panel">
+          {% include "sqlrunner/_saved_list.html" %}
+        </section>
+        {% include "sqlrunner/_history.html" %}
+      </aside>
+    </div>
+  </div>
+  <dialog id="cell-detail" class="dialog dialog--cell" aria-labelledby="cell-detail-title" closedby="any">
+    <div class="dialog__body">
+      <div class="dialog__head">
+        <h2 id="cell-detail-title">Value</h2>
+        <button type="button" class="icon-button" commandfor="cell-detail" command="close" aria-label="Close">×</button>
+      </div>
+      <p class="muted" id="cell-detail-note"></p>
+      <pre class="value" id="cell-detail-value"></pre>
+    </div>
+  </dialog>
+  <script src="{% static 'tusk/vendor/codemirror.js' %}" defer {% csp_nonce_attr %}></script>
+  <script src="{% static 'tusk/js/editor.js' %}" defer {% csp_nonce_attr %}></script>
+{% endblock %}

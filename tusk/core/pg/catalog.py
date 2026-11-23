@@ -326,3 +326,61 @@ async def get_relation(conn: psycopg.AsyncConnection, schema: str, name: str) ->
         primary_key=primary_key,
         comment=comment,
     )
+
+
+@dataclass(frozen=True)
+class CompletionData:
+    """Names for the editor's autocomplete."""
+
+    # {schema: {relation: [column, ...]}}
+    schemas: dict[str, dict[str, list[str]]]
+    default_schema: str
+    functions: list[str]
+    truncated: bool
+
+
+async def completion_data(
+    conn: psycopg.AsyncConnection, *, max_relations: int = 3000
+) -> CompletionData:
+    """Tables, views and their columns in the schemas the user can see, plus
+    function names, for the query editor's autocomplete."""
+    cur = await conn.execute(
+        """
+        SELECT n.nspname, c.relname,
+               coalesce(array_agg(a.attname ORDER BY a.attnum)
+                        FILTER (WHERE a.attnum > 0), '{}')
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_attribute a
+               ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+          AND NOT c.relispartition
+          AND NOT n.nspname = ANY(%s)
+          AND n.nspname NOT LIKE 'pg\\_%%'
+          AND has_schema_privilege(n.oid, 'USAGE')
+        GROUP BY n.nspname, c.relname
+        ORDER BY n.nspname, c.relname
+        LIMIT %s
+        """,
+        [list(SYSTEM_SCHEMAS), max_relations + 1],
+    )
+    rows = await cur.fetchall()
+    truncated = len(rows) > max_relations
+    schemas: dict[str, dict[str, list[str]]] = {}
+    for schema, rel, cols in rows[:max_relations]:
+        schemas.setdefault(schema, {})[rel] = list(cols)
+    cur = await conn.execute(
+        """
+        SELECT DISTINCT p.proname
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE NOT n.nspname = ANY(%s) AND n.nspname NOT LIKE 'pg\\_%%'
+        ORDER BY 1
+        LIMIT 2000
+        """,
+        [list(SYSTEM_SCHEMAS)],
+    )
+    functions = [r[0] for r in await cur.fetchall()]
+    cur = await conn.execute("SELECT current_schema()")
+    default = (await cur.fetchone())[0] or "public"
+    return CompletionData(schemas, default, functions, truncated)

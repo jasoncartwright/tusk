@@ -1,0 +1,21 @@
+<h2 class="side-heading">Saved queries</h2>
+{% if deleted %}<p class="muted" role="status">Deleted.</p>{% endif %}
+{% if saved_queries %}
+  <ul class="saved-list">
+    {% for q in saved_queries %}
+      <li class="saved-item">
+        <a class="saved-item__name" href="{{ editor_url }}&amp;saved={{ q.pk }}" data-load-url="{% url 'sqlrunner:saved_sql' profile.pk q.pk %}?db={{ target.db|urlencode }}">{{ q.name }}</a>
+        <span class="saved-item__tag muted">{% if not q.profile %}Any connection{% elif q.profile_id != profile.pk %}{{ q.profile.name }}{% endif %}</span>
+        <details class="inline-confirm">
+          <summary aria-label="Delete {{ q.name }}">Delete</summary>
+          <form method="post" action="{% url 'sqlrunner:delete_saved' profile.pk q.pk %}?db={{ target.db|urlencode }}" hx-post="{% url 'sqlrunner:delete_saved' profile.pk q.pk %}?db={{ target.db|urlencode }}" hx-target="#saved-queries" hx-swap="innerHTML">
+            {% csrf_token %}
+            <button type="submit" class="button button--danger">Delete “{{ q.name }}”</button>
+          </form>
+        </details>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">None yet. Write a query, then use Save query.</p>
+{% endif %}

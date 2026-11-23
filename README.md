@@ -4,11 +4,35 @@ Tusk is a self-hosted, single-user web client for PostgreSQL. Save
 connections, browse schemas and tables, filter and edit rows, and run SQL
 with history, from a browser, on your own server.
 
-> **Status: phase 2 (connect and browse, read-only).** Save connections
-> (passwords encrypted at rest, or asked for each time), browse databases,
-> schemas and objects, and page through tables of any size with sorting,
-> filters, a raw WHERE clause, a row detail view and CSV, TSV, JSON or SQL
-> INSERT export. The query editor comes next.
+> **Status: phase 3 (query editor).** Save connections (passwords encrypted
+> at rest, or asked for each time), browse databases, schemas and objects,
+> page through tables of any size with sorting, filters, a raw WHERE clause,
+> a row detail view and CSV, TSV, JSON or SQL INSERT export, and run SQL in
+> an editor with highlighting and autocomplete: run the statement under the
+> cursor or a selection, see several result sets, cancel, EXPLAIN, keep a
+> transaction open across runs, and come back to history and saved queries.
+> Row editing comes next.
+
+### The query editor
+
+- **Run** executes the selection, or the statement under the cursor
+  (Ctrl/⌘+Enter; add Shift to run everything). Esc cancels a running query.
+- Auto-commit, as in psql. `BEGIN` opens a transaction on the editor's own
+  connection that stays open between runs, with Commit and Roll back buttons.
+  An open transaction left idle for `TUSK_EDITOR_IDLE_MINUTES` (10) is rolled
+  back, and Tusk tells you instead of running the next statement outside it.
+- Each result shows at most `TUSK_MAX_ROWS` (10,000) rows; Download streams
+  every row of a query as CSV, TSV or JSON from a read-only transaction.
+- Timeouts default to `TUSK_STATEMENT_TIMEOUT_SECONDS` (60) and can be raised
+  per run up to `TUSK_MAX_STATEMENT_TIMEOUT_SECONDS` (300).
+- `DROP`, `TRUNCATE`, and `DELETE` or `UPDATE` without `WHERE` ask first. On a
+  connection marked production, anything that can write needs the database
+  name typed in. Read-only connections are enforced by Postgres, including
+  against `SET TRANSACTION READ WRITE` and friends.
+- History keeps `TUSK_HISTORY_DAYS` (90; 0 turns it off) and at most
+  `TUSK_HISTORY_MAX_ENTRIES` (5,000) runs per connection, with passwords in
+  `CREATE/ALTER ROLE … PASSWORD` redacted. Saved queries are global, and can be
+  listed under the connection they were written for.
 
 ## Run it
 

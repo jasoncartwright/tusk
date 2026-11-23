@@ -1,0 +1,14 @@
+<div class="save-form" id="save-form"{% if oob_save %} hx-swap-oob="true"{% endif %}>
+  <div class="field">
+    <label for="save-name">Name</label>
+    {% if save_error %}<ul class="errorlist" id="save-name-error"><li>{{ save_error }}</li></ul>{% endif %}
+    <input type="text" id="save-name" name="name" maxlength="200" autocomplete="off" value="{% if save_name %}{{ save_name }}{% elif saved %}{{ saved.name }}{% endif %}"{% if save_error %} aria-invalid="true" aria-describedby="save-name-error"{% endif %}>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" name="tag" value="1"{% if not saved or saved.profile_id %} checked{% endif %}> List it under {{ profile.name }}</label>
+  <div class="form__actions">
+    <button type="submit" class="button" formaction="{{ save_url }}" hx-post="{{ save_url }}" hx-target="#saved-queries" hx-swap="innerHTML">Save</button>
+    {% if saved %}<button type="submit" class="button button--quiet" name="as_new" value="1" formaction="{{ save_url }}" hx-post="{{ save_url }}" hx-target="#saved-queries" hx-swap="innerHTML">Save as new</button>{% endif %}
+    <span class="muted" role="status" id="save-status">{% if saved and oob_save %}Saved “{{ saved.name }}”.{% endif %}</span>
+  </div>
+  {% if oob_save %}<input type="hidden" name="saved_id" id="saved-id" value="{{ saved.pk|default:'' }}" hx-swap-oob="true">{% endif %}
+</div>

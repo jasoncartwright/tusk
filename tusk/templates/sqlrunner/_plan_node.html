@@ -1,0 +1,13 @@
+<details class="plan-node" open>
+  <summary class="plan-node__summary">
+    <span class="plan-node__label">{{ node.label }}</span>
+    <span class="plan-node__numbers muted">cost {{ node.startup_cost|floatformat:2 }}…{{ node.total_cost|floatformat:2 }} · {{ node.plan_rows }} rows{% if node.actual_time is not None %} · actual {{ node.actual_time|floatformat:3 }} ms × {{ node.loops }} · {{ node.actual_rows|floatformat:"-2" }} rows{% endif %}</span>
+    <span class="plan-node__share share share--{{ node.share_bucket }}" title="Share of the plan's {% if node.actual_time is not None %}time{% else %}cost{% endif %} spent in this step">{{ node.share_percent }}%</span>
+  </summary>
+  {% if node.details %}
+    <dl class="plan-node__details">
+      {% for key, value in node.details %}<div><dt>{{ key }}</dt><dd><code>{{ value }}</code></dd></div>{% endfor %}
+    </dl>
+  {% endif %}
+  {% for child in node.children %}{% include "sqlrunner/_plan_node.html" with node=child %}{% endfor %}
+</details>
