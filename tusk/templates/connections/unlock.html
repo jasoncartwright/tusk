@@ -1,0 +1,19 @@
+{% extends "app.html" %}
+{% block title %}Password for {{ profile.name }} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h1>Password for “{{ profile.name }}”</h1>
+    <p class="muted"><code>{{ profile.address }}</code></p>
+    <p>This connection asks for its password each time. Tusk keeps it in memory only, until you disconnect, sign out, or leave it idle for 10 minutes.</p>
+    <form method="post" class="form form--narrow">
+      {% csrf_token %}
+      {% if error %}<div class="form__errors" role="alert"><p>{{ error }}</p></div>{% endif %}
+      {% include "_field.html" with field=form.password %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form__actions">
+        <button type="submit" class="button button--primary">Connect</button>
+        <a class="button" href="{% url 'connections:list' %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

@@ -4,8 +4,11 @@ Tusk is a self-hosted, single-user web client for PostgreSQL. Save
 connections, browse schemas and tables, filter and edit rows, and run SQL
 with history, from a browser, on your own server.
 
-> **Status: phase 1 (foundations).** Sign-in, encrypted secret storage, the
-> Docker image and CI are in place. Connections and browsing come next.
+> **Status: phase 2 (connect and browse, read-only).** Save connections
+> (passwords encrypted at rest, or asked for each time), browse databases,
+> schemas and objects, and page through tables of any size with sorting,
+> filters, a raw WHERE clause, a row detail view and CSV, TSV, JSON or SQL
+> INSERT export. The query editor comes next.
 
 ## Run it
 

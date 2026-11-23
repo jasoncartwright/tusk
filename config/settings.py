@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "django_htmx",
     "tusk.core",
     "tusk.accounts",
+    "tusk.connections",
+    "tusk.browser",
 ]
 
 MIDDLEWARE = [
@@ -77,6 +79,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "tusk.core.context_processors.tusk",
+                "tusk.connections.context_processors.connections",
             ],
         },
     },
@@ -231,10 +234,12 @@ STORAGES = {
 }
 
 
-# --- Query limits (used from phase 2 on) -----------------------------------
+# --- Query limits -----------------------------------------------------------
 
 TUSK_MAX_ROWS = env_int("TUSK_MAX_ROWS", 10_000)
 TUSK_STATEMENT_TIMEOUT_MS = env_int("TUSK_STATEMENT_TIMEOUT_SECONDS", 60) * 1000
+# Rows per page in the table browser: 50, 100, 200, 500 or 1000.
+TUSK_PAGE_SIZE = env_int("TUSK_PAGE_SIZE", 200)
 
 
 # --- Internationalisation --------------------------------------------------

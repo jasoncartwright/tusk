@@ -1,0 +1,21 @@
+<div class="dialog__body">
+  <div class="dialog__head">
+    <h2 id="row-detail-title">Row in {{ rel.name }}</h2>
+    <form method="dialog"><button type="submit" class="icon-button" aria-label="Close">×</button></form>
+  </div>
+  <dl class="row-fields">
+    {% for f in fields %}
+      <div class="row-field">
+        <dt><span class="col-name">{{ f.col.name }}</span>{% if f.col.is_pk %} <abbr class="pk" title="Primary key">PK</abbr>{% endif %} <span class="col-type">{{ f.col.type }}</span></dt>
+        <dd>
+          {% if f.cell.is_null %}<span class="null">NULL</span>
+          {% elif f.cell.is_empty %}<span class="empty">empty string</span>
+          {% elif f.pretty %}<pre class="value value--json">{{ f.pretty }}</pre>
+          {% else %}<pre class="value">{{ f.cell.value }}</pre>{% endif %}
+          {% if f.bytes is not None %}<p class="muted">{{ f.bytes }} bytes, shown as hex.</p>{% endif %}
+          {% if f.cell.truncated %}<p class="muted">Showing the first {{ limit }} characters.</p>{% endif %}
+        </dd>
+      </div>
+    {% endfor %}
+  </dl>
+</div>

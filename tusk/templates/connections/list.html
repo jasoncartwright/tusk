@@ -1,0 +1,48 @@
+{% extends "app.html" %}
+{% block title %}Connections · Tusk{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Connections</h1>
+    <a class="button button--primary" href="{% url 'connections:create' %}">New connection</a>
+  </div>
+  {% if profiles %}
+    <ul class="cards">
+      {% for p in profiles %}
+        <li class="card" data-colour="{{ p.strip_colour }}">
+          <div class="card__head">
+            <h2 class="card__title"><a href="{% url 'browser:home' p.pk %}">{{ p.name }}</a></h2>
+            <div class="badges">
+              {% if p.is_production %}<span class="badge badge--danger">Production</span>{% endif %}
+              {% if p.read_only %}<span class="badge">Read-only</span>{% endif %}
+              {% if p.ask_password %}<span class="badge">Asks for password</span>{% endif %}
+            </div>
+          </div>
+          <p class="card__address"><code>{{ p.address }}</code></p>
+          {% if p.notes %}<p class="card__notes">{{ p.notes|truncatechars:160 }}</p>{% endif %}
+          <div class="card__actions">
+            <a class="button button--primary" href="{% url 'browser:home' p.pk %}">Connect<span class="visually-hidden"> to {{ p.name }}</span></a>
+            <a class="button" href="{% url 'connections:edit' p.pk %}">Edit<span class="visually-hidden"> {{ p.name }}</span></a>
+            <button type="button" class="button button--quiet" commandfor="delete-{{ p.pk }}" command="show-modal">Delete<span class="visually-hidden"> {{ p.name }}</span></button>
+          </div>
+          <dialog id="delete-{{ p.pk }}" class="dialog" aria-labelledby="delete-{{ p.pk }}-title" closedby="any">
+            <form method="post" action="{% url 'connections:delete' p.pk %}" class="dialog__body">
+              {% csrf_token %}
+              <h2 id="delete-{{ p.pk }}-title">Delete “{{ p.name }}”?</h2>
+              <p>This removes the saved connection and its password from Tusk. The database itself is not touched.</p>
+              <div class="form__actions">
+                <button type="submit" class="button button--danger">Delete connection</button>
+                <button type="button" class="button" commandfor="delete-{{ p.pk }}" command="close">Cancel</button>
+              </div>
+            </form>
+          </dialog>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <section class="empty-state" aria-labelledby="empty-title">
+      <h2 id="empty-title">No connections yet</h2>
+      <p>Save a connection to a PostgreSQL server to browse its databases, schemas and tables. Passwords are encrypted at rest with AES-256-GCM and never shown again.</p>
+      <p><a class="button button--primary" href="{% url 'connections:create' %}">New connection</a></p>
+    </section>
+  {% endif %}
+{% endblock %}

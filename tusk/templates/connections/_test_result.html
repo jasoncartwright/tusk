@@ -1,0 +1,5 @@
+{% if result.ok %}
+  <p class="notice notice--success"><strong>Connected.</strong> {{ result.version }}{% if result.read_only %}, read-only session{% endif %}.</p>
+{% else %}
+  <p class="notice notice--error"><strong>Couldn't connect.</strong> {{ result.message }}</p>
+{% endif %}

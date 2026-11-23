@@ -101,7 +101,7 @@ jobs:
             --data-urlencode username=ci --data-urlencode password=ci-password-long-enough-42 \
             http://127.0.0.1:8000/accounts/login/)
           test "$code" = 302
-          curl -fsS -b jar http://127.0.0.1:8000/ | grep -q "Welcome to Tusk"
+          curl -fsS -b jar http://127.0.0.1:8000/ | grep -q "<h1>Connections</h1>"
       - name: Logs
         if: always()
         run: docker logs tusk || true

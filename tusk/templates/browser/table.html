@@ -1,0 +1,20 @@
+{% extends "browser/base.html" %}
+{% load humanize_tusk %}
+{% block title %}{{ rel.name }} · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ rel.schema|urlencode }}">{{ rel.schema }}</a></li>
+      <li><span aria-current="page">{{ rel.name }}</span></li>
+    </ol>
+  </nav>
+  <div class="page-head page-head--table">
+    <h1>{{ rel.name }}</h1>
+    <span class="badge">{{ rel.kind_label }}</span>
+    {% if rel.identity == "ctid" %}<span class="badge" title="Without a primary key, rows are found again by their physical position, which changes when they are updated.">No primary key</span>{% endif %}
+  </div>
+  {% if rel.comment %}<p class="table-comment">{{ rel.comment }}</p>{% endif %}
+  {% include "browser/_grid.html" %}
+  <dialog id="row-detail" class="dialog dialog--side" aria-labelledby="row-detail-title" closedby="any"></dialog>
+{% endblock %}

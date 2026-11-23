@@ -1,0 +1,145 @@
+{% load humanize_tusk %}
+<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-swap="outerHTML show:none">
+  <form class="filter-bar" method="get" action="{% url 'browser:table' profile.pk %}">
+    <input type="hidden" name="db" value="{{ target.db }}">
+    <input type="hidden" name="schema" value="{{ rel.schema }}">
+    <input type="hidden" name="table" value="{{ rel.name }}">
+    {% if query.sort %}
+      <input type="hidden" name="sort" value="{{ query.sort.column }}">
+      {% if query.sort.descending %}<input type="hidden" name="desc" value="1">{% endif %}
+    {% endif %}
+    <fieldset class="filter-bar__rows">
+      <legend class="visually-hidden">Filters</legend>
+      {% for f in filter_rows %}
+        <div class="filter-row">
+          <label for="f{{ forloop.counter }}-col" class="visually-hidden">Filter {{ forloop.counter }} column</label>
+          <select name="col" id="f{{ forloop.counter }}-col">
+            {% for c in rel.columns %}<option value="{{ c.name }}"{% if c.name == f.column %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select>
+          <label for="f{{ forloop.counter }}-op" class="visually-hidden">Filter {{ forloop.counter }} operator</label>
+          <select name="op" id="f{{ forloop.counter }}-op">
+            {% for code, label in operators %}<option value="{{ code }}"{% if code == f.op %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <label for="f{{ forloop.counter }}-val" class="visually-hidden">Filter {{ forloop.counter }} value</label>
+          <input type="text" name="val" id="f{{ forloop.counter }}-val" value="{{ f.value }}" placeholder="{% if f.needs_value %}Value{% else %}No value needed{% endif %}" autocomplete="off" spellcheck="false">
+          <button type="submit" name="remove" value="{{ forloop.counter0 }}" class="icon-button" aria-label="Remove filter {{ forloop.counter }}">×</button>
+        </div>
+      {% endfor %}
+    </fieldset>
+    <details class="raw-where"{% if query.where %} open{% endif %}>
+      <summary>WHERE clause</summary>
+      <div class="field">
+        <label for="raw-where">SQL condition</label>
+        <div class="helptext" id="raw-where-hint">Runs in a read-only transaction and is combined with the filters using AND.</div>
+        <textarea name="where" id="raw-where" rows="2" aria-describedby="raw-where-hint" spellcheck="false" autocomplete="off">{{ query.where }}</textarea>
+      </div>
+    </details>
+    <div class="filter-bar__actions">
+      <button type="submit" class="button button--primary">Apply</button>
+      <button type="submit" name="add" value="1" class="button">Add filter</button>
+      {% if filter_rows|length > 1 %}
+        <label for="match" class="visually-hidden">Match</label>
+        <select name="match" id="match">
+          <option value="all"{% if not query.match_any %} selected{% endif %}>Match all filters</option>
+          <option value="any"{% if query.match_any %} selected{% endif %}>Match any filter</option>
+        </select>
+      {% endif %}
+      <label for="page-size" class="visually-hidden">Rows per page</label>
+      <select name="size" id="page-size">
+        {% for n in page_sizes %}<option value="{{ n }}"{% if n == query.page_size %} selected{% endif %}>{{ n }} per page</option>{% endfor %}
+      </select>
+      {% if query.is_filtered or query.sort %}<a class="button button--quiet" href="{{ reset_url }}">Clear</a>{% endif %}
+    </div>
+  </form>
+
+  {% if query_error %}<p class="notice notice--error" role="alert">{{ query_error }}</p>{% endif %}
+
+  <div class="grid-toolbar">
+    <p class="grid-toolbar__count" aria-live="polite">
+      <span id="row-count">
+        {% if query.is_filtered %}Filtered rows{% elif rel.estimate is not None %}About {{ rel.estimate|rows }}{% else %}Row count not known yet{% endif %}
+      </span>
+      <button type="button" class="link-button" hx-get="{{ count_url }}" hx-target="#row-count" hx-swap="innerHTML" hx-push-url="false">Count exactly</button>
+    </p>
+    {% if page %}
+      <p class="grid-toolbar__range muted">
+        {% if row_count %}{% if page.keyset %}{{ row_count }} on this page{% else %}Rows {{ start|add:1|thousands }} to {{ start|add:row_count|thousands }}{% endif %}{% else %}No rows{% endif %}
+      </p>
+    {% endif %}
+    <div class="grid-toolbar__actions" hx-boost="false">
+      <button type="button" class="button" popovertarget="export-menu">Export</button>
+      <div id="export-menu" class="menu menu--export" popover>
+        <p class="menu__label">All {% if query.is_filtered %}matching {% endif %}rows</p>
+        <a class="menu__item" href="{{ export_url }}&amp;format=csv" download>CSV</a>
+        <a class="menu__item" href="{{ export_url }}&amp;format=tsv" download>TSV</a>
+        <a class="menu__item" href="{{ export_url }}&amp;format=json" download>JSON</a>
+        <a class="menu__item" href="{{ export_url }}&amp;format=sql" download>SQL INSERT statements</a>
+      </div>
+      {% if rel.identity != "offset" %}
+        <form id="selection-form" method="post" action="{% url 'browser:export' profile.pk %}?{{ target.query }}" class="selection">
+          {% csrf_token %}
+          {% for k, v in state_pairs %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <button type="button" class="button" popovertarget="copy-menu">Selected rows</button>
+          <div id="copy-menu" class="menu menu--copy" popover>
+            <p class="menu__label">Copy to clipboard</p>
+            <button type="submit" class="menu__item" name="format" value="csv" data-copy-format="csv">Copy as CSV</button>
+            <button type="submit" class="menu__item" name="format" value="tsv" data-copy-format="tsv">Copy as TSV</button>
+            <button type="submit" class="menu__item" name="format" value="sql" data-copy-format="sql">Copy as INSERT statements</button>
+            <p class="menu__label">Download</p>
+            <button type="submit" class="menu__item" name="format" value="csv">Download CSV</button>
+            <button type="submit" class="menu__item" name="format" value="json">Download JSON</button>
+          </div>
+          <span id="copy-status" class="muted" role="status"></span>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if deep_offset %}<p class="notice">Pages this deep are slow without a primary key sort. Sort by the primary key, or add a filter, to jump ahead faster.</p>{% endif %}
+
+  {% if page %}
+    <div class="grid-scroll" role="region" aria-label="Rows of {{ rel.name }}" tabindex="0">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th scope="col" class="grid__ctl">
+              {% if rel.identity != "offset" %}<input type="checkbox" data-select-all aria-label="Select all rows on this page" hidden>{% else %}<span class="visually-hidden">Select</span>{% endif %}
+            </th>
+            <th scope="col" class="grid__ctl"><span class="visually-hidden">Details</span></th>
+            {% for c in columns %}
+              <th scope="col"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}{% if c.col.is_numeric %} class="num"{% endif %}>
+                <a class="sort-link" href="{{ c.sort_url }}" title="{% if c.col.comment %}{{ c.col.comment }} · {% endif %}Sort by {{ c.col.name }}">
+                  <span class="col-name">{{ c.col.name }}</span>{% if c.col.is_pk %} <abbr class="pk" title="Primary key">PK</abbr>{% endif %}
+                  <span class="col-type">{{ c.col.type }}</span>
+                  {% if c.aria_sort %}<span class="sort-arrow" aria-hidden="true">{% if c.aria_sort == "descending" %}↓{% else %}↑{% endif %}</span>{% endif %}
+                </a>
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        {% for group in row_groups %}
+          <tbody class="row-group">
+            {% for r in group %}
+              <tr>
+                <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
+                <td class="grid__ctl"><button type="button" class="icon-button" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show row details" aria-haspopup="dialog">⋯</button></td>
+                {% for col, cell in r.cells %}
+                  <td{% if col.is_numeric %} class="num"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        {% empty %}
+          <tbody><tr><td colspan="{{ columns|length|add:2 }}" class="grid__empty">No rows{% if query.is_filtered %} match these filters{% endif %}.</td></tr></tbody>
+        {% endfor %}
+      </table>
+    </div>
+    {% if first_url or prev_url or next_url %}
+      <nav class="pager" aria-label="Pages">
+        {% if first_url %}<a class="button" href="{{ first_url }}">First page</a>{% endif %}
+        {% if prev_url %}<a class="button" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
+        {% if next_url %}<a class="button" href="{{ next_url }}" rel="next">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  {% endif %}
+</div>
