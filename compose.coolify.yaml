@@ -1,0 +1,76 @@
+# Tusk on Coolify, reachable only over Tailscale.
+#
+# Create a Coolify application from this repo with the "Docker Compose" build
+# pack and this file as the compose location. Leave every domain empty: no
+# port is published on the host and Traefik never routes to Tusk. The
+# tailscale container joins your tailnet as its own device and serves Tusk at
+# https://<TS_HOSTNAME>.<tailnet>.ts.net with a Tailscale certificate
+# (turn on MagicDNS and HTTPS certificates in the Tailscale admin console).
+#
+# Set in Coolify's environment variables:
+#   TS_AUTHKEY            a Tailscale auth key (reusable is easiest; tag it)
+#   SECRET_KEY            from `manage.py generate_keys`
+#   FIELD_ENCRYPTION_KEY  from `manage.py generate_keys`; back it up
+#   ALLOWED_HOSTS         tusk.<tailnet>.ts.net
+#   CSRF_TRUSTED_ORIGINS  https://tusk.<tailnet>.ts.net
+#   TUSK_USERNAME, TUSK_PASSWORD   first login, ignored once a user exists
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-tusk}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?}
+      TS_HOSTNAME: ${TS_HOSTNAME:-tusk}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+    # Start Tailscale, then (once it is up) serve Tusk over HTTPS on the
+    # tailnet. The serve setting is saved in the state volume.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        (until tailscale --socket=/tmp/tailscaled.sock status >/dev/null 2>&1;
+        do sleep 2; done;
+        tailscale --socket=/tmp/tailscaled.sock serve --bg --https=443 http://127.0.0.1:8000)
+        & exec /usr/local/bin/containerboot
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "tailscale", "--socket=/tmp/tailscaled.sock", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  tusk:
+    build: .
+    # Share the tailscale container's network: Tusk listens on its loopback
+    # and has no route in from the host or the internet.
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?}
+      FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:?}
+      TUSK_USERNAME: ${TUSK_USERNAME:-}
+      TUSK_PASSWORD: ${TUSK_PASSWORD:-}
+      TUSK_HTTPS: "1"
+      # `tailscale serve` connects from loopback in the shared network.
+      FORWARDED_ALLOW_IPS: 127.0.0.1
+    volumes:
+      - tusk-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  tailscale-state:
+  tusk-data:
