@@ -121,7 +121,9 @@ async def test_table_grid(setup):
     assert ">item 1<" in page and ">item 30<" in page
     assert '<span class="null">NULL</span>' in page
     assert '<span class="empty">empty</span>' in page
-    assert "About 30 rows" in page
+    # The exact count loads after the page, so paging never waits on it.
+    assert "Counting rows" in page and "Count exactly" not in page and "About 30" not in page
+    assert 'hx-trigger="load"' in page and "/table/count/?" in page
 
     small = (await client.get(table_url(profile, size="50", sort="id", desc="1"))).content.decode()
     assert small.index("item 30") < small.index("item 29")
@@ -299,3 +301,17 @@ async def test_test_connection_endpoint(setup):
     assert "Connected." in saved.content.decode()
     bad = await client.post(reverse("connections:test"), {**data, "password": "wrong"})
     assert "Couldn't connect" in bad.content.decode()
+
+
+async def test_slow_count_falls_back_to_the_estimate(setup, settings):
+    client, profile, _ = setup
+    settings.TUSK_COUNT_TIMEOUT_MS = 1
+    slow = "pg_sleep(0.05) IS NOT NULL"
+    response = await client.get(
+        url("browser:count", profile, schema="tusk_v", table="items", where=slow)
+    )
+    assert "Too many rows to count" in response.content.decode()
+    # Unfiltered: the planner's estimate stands in.
+    response = await client.get(url("browser:count", profile, schema="tusk_v", table="items"))
+    text = response.content.decode()
+    assert "30 rows" in text  # either the exact count or "About 30 rows"
