@@ -30,7 +30,7 @@ def test_sign_in_and_out(client, user, password):
     assert response.status_code == 302 and response["Location"] == HOME
     page = client.get(HOME)
     assert page.status_code == 200
-    assert "Welcome to Tusk" in page.content.decode()
+    assert "<h1>Connections</h1>" in page.content.decode()
 
     response = client.post(reverse("accounts:logout"))
     assert response.status_code == 302

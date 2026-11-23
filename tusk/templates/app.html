@@ -3,7 +3,7 @@
 {% block body_class %}app{% endblock %}
 {% block body %}
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="topbar" {% block connection_attrs %}{% endblock %}>
+  <header class="topbar"{% block connection_attrs %}{% endblock %}>
     <a class="brand" href="{% url 'core:home' %}" aria-label="Tusk home">
       <img src="{% static 'tusk/img/tusk-mark.svg' %}" alt="" width="28" height="28">
       <span class="brand__word">tusk</span>
@@ -13,7 +13,7 @@
       <span class="user-button__avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
       <span class="user-button__name">{{ user.get_username }}</span>
     </button>
-    <div id="user-menu" class="menu" popover>
+    <div id="user-menu" class="menu menu--user" popover>
       <a class="menu__item" href="{% url 'accounts:password_change' %}">Change password</a>
       <form method="post" action="{% url 'accounts:logout' %}">
         {% csrf_token %}
@@ -22,11 +22,25 @@
     </div>
   </header>
   <div class="shell">
-    <nav class="sidebar" aria-label="Connections and objects">
+    <nav class="sidebar" aria-label="{% block sidebar_label %}Connections{% endblock %}">
       {% block sidebar %}
         <div class="sidebar__section">
           <h2 class="sidebar__heading">Connections</h2>
-          <p class="sidebar__empty">None saved yet.</p>
+          {% if saved_connections %}
+            <ul class="nav-list">
+              {% for c in saved_connections %}
+                <li>
+                  <a class="nav-list__item" href="{% url 'browser:home' c.pk %}">
+                    <span class="swatch" data-colour="{{ c.strip_colour }}" aria-hidden="true"></span>
+                    <span class="nav-list__label">{{ c.name }}</span>
+                  </a>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="sidebar__empty">None saved yet.</p>
+          {% endif %}
+          <a class="sidebar__action" href="{% url 'connections:create' %}">New connection</a>
         </div>
       {% endblock %}
     </nav>

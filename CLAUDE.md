@@ -31,7 +31,8 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
 - Modals are `<dialog>` with `showModal()`; menus and pickers use the
   `popover` attribute with `popovertarget`; disclosures use
   `<details>`/`<summary>`. Position menus with CSS anchor positioning inside
-  `@supports`, with a plain fallback.
+  `@supports`, with a plain fallback. Dialogs open with invoker commands
+  (`commandfor`/`command`); `tusk/static/tusk/js/tusk.js` polyfills them.
 - `<button>` for actions, `<a>` only for navigation; `type="button"` on
   non-submit buttons.
 - Theme follows the OS: `color-scheme: light dark` and `light-dark()` tokens
@@ -60,6 +61,13 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   directly (never the ORM), and is built only with `psycopg.sql`
   (`Identifier`, `Literal`, placeholders). No f-strings or `%` formatting of
   SQL, ever. Add hostile-identifier tests for any new SQL builder.
+- psycopg parses `%` placeholders across the whole query, even inside quoted
+  names. In queries you execute, use `tusk.core.pg.compose.Ident` (it doubles
+  `%`) instead of `sql.Identifier`, never put user text in `sql.Literal`, and
+  always pass a parameter list, even `[]`. Plain `sql.Identifier` is only for
+  SQL shown to the user (exports, previews).
+- Browse queries run in a `READ ONLY` transaction (`browse.read_only`); the
+  raw WHERE box is the user's own SQL and relies on that.
 - **Secrets** (passwords, SSH keys) are stored with
   `tusk.core.fields.EncryptedTextField` and are write-only: never render them
   back into a form, template, log line or error message.
@@ -77,8 +85,15 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   `middleware.py`, `checks.py`, and `pg/` (target-server connections; no views).
 - `tusk/accounts/`: login, logout, password change, session timeouts, login
   throttling, `ensure_user` command.
+- `tusk/connections/`: saved connection profiles (`ConnectionProfile`), the
+  connection form with URL paste and test button, "ask every time" passwords.
+- `tusk/browser/`: async views for databases, schemas, the table grid, row
+  detail, exact count and export. Names travel in the query string
+  (`?db=&schema=&table=`), never the path. `core/pg/catalog.py` does the
+  introspection, `core/pg/browse.py` the paging, filters and export, and
+  `core/pg/pool.py` keeps one small pool per profile and database.
 - `tusk/templates/`, `tusk/static/tusk/`: templates, CSS, vendored htmx.
-- Future apps from the plan: `connections`, `browser`, `structure`, `sqlrunner`.
+- Future apps from the plan: `structure`, `sqlrunner`.
   Every user-owned model gets an `owner` foreign key, even though v1 has one
   user.
 

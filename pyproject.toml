@@ -45,6 +45,7 @@ ignore = ["RUF012"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S108"]
 "config/settings_test.py" = ["S105"]
+"**/migrations/*" = ["E501"]
 
 [tool.uv]
 package = false

@@ -1,0 +1,29 @@
+{% extends "browser/base.html" %}
+{% block title %}{{ target.db }} · {{ profile.name }} · Tusk{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>{{ target.db }}</h1>
+    <p class="muted"><code>{{ profile.address }}</code></p>
+  </div>
+  {% if schema_rows %}
+    <table class="data-table">
+      <caption class="visually-hidden">Schemas in {{ target.db }}</caption>
+      <thead>
+        <tr><th scope="col">Schema</th><th scope="col" class="num">Tables</th><th scope="col" class="num">Views</th><th scope="col" class="num">Functions</th><th scope="col">Comment</th></tr>
+      </thead>
+      <tbody>
+        {% for s, c in schema_rows %}
+          <tr>
+            <th scope="row"><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ s.name|urlencode }}">{{ s.name }}</a></th>
+            <td class="num">{{ c.tables|default:0 }}</td>
+            <td class="num">{% with v=c.views|default:0 m=c.matviews|default:0 %}{{ v|add:m }}{% endwith %}</td>
+            <td class="num">{{ c.functions|default:0 }}</td>
+            <td class="muted">{{ s.comment|default:"" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">There are no schemas you can see in this database.</p>
+  {% endif %}
+{% endblock %}

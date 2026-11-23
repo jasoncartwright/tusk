@@ -1,0 +1,18 @@
+{% extends "app.html" %}
+{% block connection_attrs %} data-colour="{{ profile.strip_colour }}"{% endblock %}
+{% block topbar_context %}
+  <div class="conn-context">
+    <a class="conn-context__name" href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ profile.name }}</a>
+    <span class="conn-context__db" title="Database">{{ target.db }}</span>
+    {% if profile.is_production %}<span class="badge badge--danger">Production</span>{% endif %}
+    {% if profile.read_only %}<span class="badge badge--on-dark">Read-only</span>{% endif %}
+    <form method="post" action="{% url 'connections:disconnect' profile.pk %}" class="conn-context__disconnect">
+      {% csrf_token %}
+      <button type="submit" class="link-button">Disconnect</button>
+    </form>
+  </div>
+{% endblock %}
+{% block sidebar_label %}Databases and objects{% endblock %}
+{% block sidebar %}
+  {% if sidebar %}{% include "browser/_sidebar.html" %}{% endif %}
+{% endblock %}

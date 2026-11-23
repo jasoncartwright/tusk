@@ -1,0 +1,27 @@
+<div class="sidebar__section">
+  <h2 class="sidebar__heading" id="db-heading">Database</h2>
+  <button type="button" class="db-picker" popovertarget="db-menu" aria-describedby="db-heading">
+    <span class="db-picker__name">{{ target.db }}</span>
+    <span aria-hidden="true">▾</span>
+  </button>
+  <div id="db-menu" class="menu menu--db" popover>
+    {% for d in sidebar.databases %}
+      <a class="menu__item{% if d.name == target.db %} menu__item--current{% endif %}" href="{% url 'browser:home' profile.pk %}?db={{ d.name|urlencode }}"{% if d.name == target.db %} aria-current="page"{% endif %}>{{ d.name }}</a>
+    {% empty %}
+      <p class="menu__empty">No other databases you can connect to.</p>
+    {% endfor %}
+  </div>
+</div>
+<div class="sidebar__section">
+  <form class="sidebar-search" role="search"
+        hx-get="{% url 'browser:sidebar' profile.pk %}" hx-target="#sidebar-tree" hx-swap="outerHTML"
+        hx-trigger="input changed delay:250ms from:find input[type=search], search from:find input[type=search], change from:find input[type=checkbox], submit">
+    <input type="hidden" name="db" value="{{ target.db }}">
+    <input type="hidden" name="schema" value="{{ sidebar.open_schema }}">
+    <label for="sidebar-q" class="visually-hidden">Search tables and other objects</label>
+    <input type="search" id="sidebar-q" name="q" placeholder="Search objects" autocomplete="off" spellcheck="false" value="{{ q }}">
+    <input type="hidden" name="system" value="0">
+    <label class="checkbox-row"><input type="checkbox" name="system" value="1"{% if sidebar.show_system %} checked{% endif %}> Show system schemas</label>
+  </form>
+</div>
+{% include "browser/_sidebar_tree.html" %}

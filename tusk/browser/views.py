@@ -1,0 +1,451 @@
+"""The read-only browser: databases, schemas, objects and table rows.
+
+Views are async: target-server pools live on the server's event loop, and a
+slow query must not hold up other requests. Names of databases, schemas and
+tables travel in the query string (``?db=…&schema=…&table=…``), never in the
+path, because they can contain any character, including ``/``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import json
+from dataclasses import dataclass
+from urllib.parse import urlencode
+
+import psycopg
+from django.http import Http404, HttpResponseBadRequest, QueryDict, StreamingHttpResponse
+from django.shortcuts import aget_object_or_404, redirect
+from django.template.response import TemplateResponse
+from django.urls import reverse
+from django.utils.http import content_disposition_header
+from django.views.decorators.http import require_GET, require_http_methods
+from django_htmx.http import HttpResponseClientRedirect
+
+from tusk.connections import services
+from tusk.connections.models import ConnectionProfile
+from tusk.connections.views import mark_used
+from tusk.core.pg import browse, catalog
+from tusk.core.pg.browse import OPERATORS, BrowseError
+
+from . import params as qp
+
+SHOW_SYSTEM_KEY = "tusk_show_system"
+FILTERS_KEY = "tusk_table_filters"
+MAX_REMEMBERED = 50
+ROW_GROUP = 50
+
+
+@dataclass
+class Target:
+    profile: ConnectionProfile
+    db: str
+    schema: str = ""
+    table: str = ""
+
+    def query(self, **extra) -> str:
+        pairs = [("db", self.db)]
+        if self.schema:
+            pairs.append(("schema", self.schema))
+        if self.table:
+            pairs.append(("table", self.table))
+        pairs += [(k, v) for k, v in extra.items() if v not in (None, "")]
+        return urlencode(pairs)
+
+    def url(self, name: str, **extra) -> str:
+        return f"{reverse(name, args=[self.profile.pk])}?{self.query(**extra)}"
+
+
+def target_view(view):
+    """Load the profile and target names; turn connection trouble into pages.
+
+    * an "ask every time" profile without a password in memory redirects to
+      the password prompt, then back here;
+    * a connection or query error renders a readable message (as a fragment
+      for HTMX requests) instead of a 500.
+    """
+
+    @functools.wraps(view)
+    async def wrapper(request, pk, *args, **kwargs):
+        user = await request.auser()
+        profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+        target = Target(
+            profile=profile,
+            db=request.GET.get("db") or profile.database,
+            schema=request.GET.get("schema", ""),
+            table=request.GET.get("table", ""),
+        )
+        try:
+            response = await view(request, target, *args, **kwargs)
+        except services.PasswordRequired:
+            unlock = reverse("connections:unlock", args=[profile.pk])
+            next_url = request.get_full_path() if request.method == "GET" else ""
+            if request.htmx:
+                next_url = request.htmx.current_url_abs_path or ""
+            url = f"{unlock}?{urlencode({'next': next_url})}"
+            if request.htmx:
+                return HttpResponseClientRedirect(url)
+            return redirect(url)
+        except psycopg.OperationalError as exc:
+            return _error(request, target, services.error_message(exc), status=502)
+        except psycopg.Error as exc:
+            return _error(request, target, services.error_message(exc), status=400)
+        except BrowseError as exc:
+            return _error(request, target, str(exc), status=400)
+        await mark_used(profile)
+        return response
+
+    return wrapper
+
+
+def _error(request, target: Target, message: str, status: int):
+    if request.htmx:
+        # htmx only swaps 2xx responses, and the message should show in place.
+        return TemplateResponse(
+            request,
+            "browser/_error.html",
+            {"message": message, "region": request.htmx.target == "grid-region"},
+        )
+    return TemplateResponse(
+        request,
+        "browser/error.html",
+        {"target": target, "profile": target.profile, "message": message},
+        status=status,
+    )
+
+
+async def _sidebar(request, conn, target: Target, *, open_schema: str = "") -> dict:
+    show_system = bool(await request.session.aget(SHOW_SYSTEM_KEY, False))
+    databases = await catalog.list_databases(conn)
+    schemas = await catalog.list_schemas(conn, include_system=show_system)
+    names = [s.name for s in schemas]
+    # A hidden system schema can still be open if the user navigated to it.
+    if (
+        open_schema
+        and open_schema not in names
+        and not await catalog.schema_exists(conn, open_schema)
+    ):
+        open_schema = ""
+    if not open_schema:
+        open_schema = "public" if "public" in names else (names[0] if names else "")
+    groups = []
+    if open_schema:
+        groups = catalog.group_objects(await catalog.list_objects(conn, [open_schema]))
+    return {
+        "databases": databases,
+        "schemas": schemas,
+        "open_schema": open_schema,
+        "open_groups": groups,
+        "show_system": show_system,
+    }
+
+
+def _base(target: Target, **extra) -> dict:
+    return {"target": target, "profile": target.profile, **extra}
+
+
+@require_GET
+@target_view
+async def home(request, target: Target):
+    """Database overview: its schemas and how many objects each holds."""
+    async with services.connection(target.profile, target.db) as conn:
+        sidebar = await _sidebar(request, conn, target)
+        objects = await catalog.list_objects(conn, [s.name for s in sidebar["schemas"]])
+    counts: dict[str, dict[str, int]] = {}
+    for obj in objects:
+        group = next((g for g, _, kinds in catalog.GROUPS if obj.kind in kinds), "other")
+        counts.setdefault(obj.schema, {}).setdefault(group, 0)
+        counts[obj.schema][group] += 1
+    schemas = [(s, counts.get(s.name, {})) for s in sidebar["schemas"]]
+    return TemplateResponse(
+        request, "browser/home.html", _base(target, sidebar=sidebar, schema_rows=schemas)
+    )
+
+
+@require_GET
+@target_view
+async def schema(request, target: Target):
+    async with services.connection(target.profile, target.db) as conn:
+        if not await catalog.schema_exists(conn, target.schema):
+            raise Http404("No such schema.")
+        sidebar = await _sidebar(request, conn, target, open_schema=target.schema)
+        objects = await catalog.list_objects(conn, [target.schema])
+    return TemplateResponse(
+        request,
+        "browser/schema.html",
+        _base(target, sidebar=sidebar, groups=catalog.group_objects(objects)),
+    )
+
+
+@require_GET
+@target_view
+async def sidebar(request, target: Target):
+    """Sidebar fragments: one schema's objects, or search results."""
+    if "system" in request.GET:
+        await request.session.aset(SHOW_SYSTEM_KEY, request.GET.get("system") == "1")
+    q = request.GET.get("q", "").strip()[:200]
+    async with services.connection(target.profile, target.db) as conn:
+        if target.schema and not q:
+            objects = await catalog.list_objects(conn, [target.schema])
+            return TemplateResponse(
+                request,
+                "browser/_sidebar_groups.html",
+                _base(target, groups=catalog.group_objects(objects), schema_name=target.schema),
+            )
+        side = await _sidebar(request, conn, target, open_schema=target.schema)
+        results = []
+        if q:
+            names = [s.name for s in side["schemas"]]
+            results = await catalog.list_objects(conn, names, q=q, limit=200)
+    return TemplateResponse(
+        request,
+        "browser/_sidebar_tree.html",
+        _base(target, sidebar=side, q=q, results=results),
+    )
+
+
+async def _relation(conn, target: Target) -> catalog.Relation:
+    rel = await catalog.get_relation(conn, target.schema, target.table)
+    if rel is None:
+        raise Http404("No such table or view.")
+    return rel
+
+
+async def _effective_params(request, target: Target):
+    """The request's browse parameters, or the ones remembered for this
+    table earlier in the session."""
+    key = f"{target.profile.pk}|{target.db}|{target.schema}|{target.table}"
+    remembered: dict = await request.session.aget(FILTERS_KEY, {})
+    params = request.GET
+    if "reset" in params:
+        if remembered.pop(key, None) is not None:
+            await request.session.aset(FILTERS_KEY, remembered)
+        return params
+    if qp.has_state(params):
+        return params
+    saved = remembered.get(key)
+    if saved:
+        merged = QueryDict(saved, mutable=True)
+        for name in ("after", "before", "offset"):
+            if name in params:
+                merged[name] = params[name]
+        return merged
+    return params
+
+
+async def _remember(request, target: Target, parsed: qp.Parsed) -> None:
+    key = f"{target.profile.pk}|{target.db}|{target.schema}|{target.table}"
+    remembered: dict = await request.session.aget(FILTERS_KEY, {})
+    state = qp.encode(qp.state_pairs(parsed))
+    if remembered.get(key, "") == state:
+        return
+    remembered.pop(key, None)
+    if state:
+        remembered[key] = state
+        while len(remembered) > MAX_REMEMBERED:
+            remembered.pop(next(iter(remembered)))
+    await request.session.aset(FILTERS_KEY, remembered)
+
+
+@require_GET
+@target_view
+async def table(request, target: Target):
+    params = await _effective_params(request, target)
+    grid_only = bool(request.htmx and request.htmx.target == "grid-region")
+    async with services.connection(target.profile, target.db) as conn:
+        rel = await _relation(conn, target)
+        parsed = qp.parse(params, rel)
+        page = None
+        query_error = ""
+        # A bad filter or WHERE clause shows as a message above the grid,
+        # with the filter bar still there to fix it.
+        try:
+            page = await browse.fetch_page(conn, rel, parsed.query)
+        except psycopg.errors.QueryCanceled:
+            query_error = "The query took too long and was cancelled."
+        except psycopg.OperationalError:
+            raise
+        except psycopg.Error as exc:
+            query_error = services.error_message(exc)
+        except BrowseError as exc:
+            query_error = str(exc)
+        sidebar = (
+            None if grid_only else await _sidebar(request, conn, target, open_schema=rel.schema)
+        )
+    await _remember(request, target, parsed)
+    context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))
+    context["query_error"] = " ".join([*parsed.errors, query_error]).strip()
+    template = "browser/_grid.html" if grid_only else "browser/table.html"
+    return TemplateResponse(request, template, context)
+
+
+def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
+    state = qp.state_pairs(parsed)
+    base_url = reverse("browser:table", args=[target.profile.pk])
+    base_q = target.query()
+
+    def link(pairs):
+        extra = qp.encode(pairs)
+        return f"{base_url}?{base_q}" + (f"&{extra}" if extra else "")
+
+    without_sort = [p for p in state if p[0] not in ("sort", "desc")]
+    columns = []
+    sort = parsed.query.sort
+    for col in rel.columns:
+        sorted_here = sort is not None and sort.column == col.name
+        descending = sorted_here and sort.descending
+        next_pairs = [*without_sort, ("sort", col.name)]
+        if sorted_here and not descending:
+            next_pairs.append(("desc", "1"))
+        columns.append(
+            {
+                "col": col,
+                "sort_url": link(next_pairs),
+                "aria_sort": ("descending" if descending else "ascending") if sorted_here else "",
+            }
+        )
+
+    rows, prev_url, next_url, first_url = [], "", "", ""
+    start = 0
+    if page is not None:
+        start = page.offset
+        for index, row in enumerate(page.rows):
+            position = page.offset + index
+            if rel.identity == "offset":
+                detail = target.url("browser:row", position=position) + "&" + qp.encode(state)
+            else:
+                detail = target.url("browser:row", key=row.key)
+            rows.append(
+                {
+                    "key": row.key,
+                    "index": index + 1,
+                    "number": position + 1 if not page.keyset else None,
+                    "detail_url": detail,
+                    "cells": list(zip(rel.columns, row.cells, strict=True)),
+                }
+            )
+        if page.keyset:
+            if page.has_prev and page.prev_cursor:
+                prev_url = link([*state, ("before", page.prev_cursor)])
+            if page.has_next and page.next_cursor:
+                next_url = link([*state, ("after", page.next_cursor)])
+        else:
+            size = parsed.query.page_size
+            if page.has_prev:
+                prev_off = max(page.offset - size, 0)
+                prev_url = link([*state, *([("offset", str(prev_off))] if prev_off else [])])
+            if page.has_next:
+                next_url = link([*state, ("offset", str(page.offset + size))])
+        if page.has_prev:
+            first_url = link(state)
+
+    groups = [rows[i : i + ROW_GROUP] for i in range(0, len(rows), ROW_GROUP)]
+    filter_rows = parsed.rows or [qp.FilterRow(column=rel.columns[0].name if rel.columns else "")]
+    return {
+        "parsed": parsed,
+        "query": parsed.query,
+        "page": page,
+        "columns": columns,
+        "row_groups": groups,
+        "row_count": len(rows),
+        "start": start,
+        "first_url": first_url,
+        "prev_url": prev_url,
+        "next_url": next_url,
+        "filter_rows": filter_rows,
+        "operators": [(code, label) for code, (label, _) in OPERATORS.items()],
+        "value_free_ops": [code for code, (_, needs) in OPERATORS.items() if not needs],
+        "page_sizes": qp.PAGE_SIZES,
+        "state_query": qp.encode(state),
+        "state_pairs": state,
+        "count_url": target.url("browser:count") + ("&" + qp.encode(state) if state else ""),
+        "export_url": target.url("browser:export") + ("&" + qp.encode(state) if state else ""),
+        "reset_url": link([("reset", "1")]),
+        "deep_offset": bool(page and not page.keyset and page.offset >= 100_000),
+    }
+
+
+@require_GET
+@target_view
+async def row(request, target: Target):
+    async with services.connection(target.profile, target.db) as conn:
+        rel = await _relation(conn, target)
+        key = request.GET.get("key", "")
+        if rel.identity == "offset":
+            parsed = qp.parse(request.GET, rel)
+            try:
+                position = int(request.GET.get("position", ""))
+            except ValueError:
+                raise BrowseError("That row link is out of date.") from None
+            found = await browse.fetch_row(conn, rel, query=parsed.query, position=position)
+        else:
+            found = await browse.fetch_row(conn, rel, key=key)
+    if found is None:
+        return _error(request, target, "That row no longer exists.", status=404)
+    fields = []
+    for col, cell in zip(rel.columns, found.cells, strict=True):
+        pretty = ""
+        if col.is_json and cell.value and not cell.truncated:
+            try:
+                pretty = json.dumps(json.loads(cell.value), indent=2, ensure_ascii=False)
+            except ValueError:
+                pretty = ""
+        byte_count = None
+        if col.is_bytea and cell.value and cell.value.startswith("\\x"):
+            byte_count = (len(cell.value) - 2) // 2
+        fields.append({"col": col, "cell": cell, "pretty": pretty, "bytes": byte_count})
+    return TemplateResponse(
+        request,
+        "browser/_row_detail.html",
+        _base(target, rel=rel, fields=fields, limit=browse.DETAIL_LIMIT),
+    )
+
+
+@require_GET
+@target_view
+async def count(request, target: Target):
+    async with services.connection(target.profile, target.db) as conn:
+        rel = await _relation(conn, target)
+        parsed = qp.parse(request.GET, rel)
+        total = await browse.exact_count(conn, rel, parsed.query)
+    return TemplateResponse(
+        request,
+        "browser/_count.html",
+        _base(target, rel=rel, total=total, filtered=parsed.query.is_filtered),
+    )
+
+
+@require_http_methods(["GET", "POST"])
+@target_view
+async def export(request, target: Target):
+    """Download rows: all rows matching the filters (GET), or the selected
+    rows (POST, since a selection can be too long for a URL)."""
+    data = request.POST if request.method == "POST" else request.GET
+    fmt = data.get("format", "csv")
+    if fmt not in browse.EXPORT_FORMATS:
+        return HttpResponseBadRequest("Unknown export format.")
+    keys = data.getlist("key") if request.method == "POST" else None
+    async with services.connection(target.profile, target.db) as conn:
+        rel = await _relation(conn, target)
+        parsed = qp.parse(data, rel)
+        if keys is not None:
+            browse.selection_condition(rel, keys)
+        # Run the filters once so a mistake is a readable error, not a
+        # broken download.
+        probe = dataclasses.replace(parsed.query, page_size=1, after=None, before=None, offset=0)
+        await browse.fetch_page(conn, rel, probe)
+
+    profile, db, query = target.profile, target.db, parsed.query
+
+    async def stream():
+        async with services.connection(profile, db) as conn:
+            async for chunk in browse.export_rows(conn, rel, query, fmt, keys=keys):
+                yield chunk
+
+    content_type, extension = browse.EXPORT_FORMATS[fmt]
+    response = StreamingHttpResponse(stream(), content_type=content_type)
+    response["Content-Disposition"] = content_disposition_header(
+        as_attachment=True, filename=f"{rel.name}.{extension}"
+    )
+    return response

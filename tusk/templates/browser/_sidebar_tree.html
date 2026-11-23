@@ -1,0 +1,33 @@
+<div id="sidebar-tree" class="sidebar__section sidebar-tree">
+  {% if q %}
+    <h2 class="sidebar__heading">Matches for “{{ q }}”</h2>
+    {% if results %}
+      <ul class="nav-list">
+        {% for o in results %}
+          <li>{% include "browser/_object_item.html" with o=o show_schema=True %}</li>
+        {% endfor %}
+      </ul>
+      {% if results|length >= 200 %}<p class="sidebar__empty">Showing the first 200. Type more to narrow it down.</p>{% endif %}
+    {% else %}
+      <p class="sidebar__empty">Nothing matches.</p>
+    {% endif %}
+  {% else %}
+    <h2 class="sidebar__heading">Schemas</h2>
+    {% for s in sidebar.schemas %}
+      <details class="tree"{% if s.name == sidebar.open_schema %} open{% else %}
+               hx-get="{% url 'browser:sidebar' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ s.name|urlencode }}"
+               hx-trigger="toggle once" hx-target="find .tree__body"{% endif %}>
+        <summary class="tree__summary">{{ s.name }}{% if s.is_system %} <span class="muted">system</span>{% endif %}</summary>
+        <div class="tree__body">
+          {% if s.name == sidebar.open_schema %}
+            {% include "browser/_sidebar_groups.html" with groups=sidebar.open_groups schema_name=s.name %}
+          {% else %}
+            <p class="sidebar__empty">Loading…</p>
+          {% endif %}
+        </div>
+      </details>
+    {% empty %}
+      <p class="sidebar__empty">No schemas you can see.</p>
+    {% endfor %}
+  {% endif %}
+</div>

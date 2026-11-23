@@ -1,0 +1,15 @@
+{% if o.browsable %}
+  <a class="nav-list__item{% if target.table == o.name and target.schema == o.schema %} nav-list__item--current{% endif %}"
+     href="{% url 'browser:table' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ o.schema|urlencode }}&amp;table={{ o.name|urlencode }}"
+     {% if target.table == o.name and target.schema == o.schema %}aria-current="page"{% endif %}>
+    <span class="kind kind--{{ o.kind }}" aria-hidden="true"></span>
+    <span class="nav-list__label">{% if show_schema %}<span class="muted">{{ o.schema }}.</span>{% endif %}{{ o.name }}</span>
+    <span class="visually-hidden">({{ o.kind_label }})</span>
+  </a>
+{% else %}
+  <span class="nav-list__item nav-list__item--static" title="{{ o.kind_label }}{% if o.arguments %}({{ o.arguments }}){% endif %}">
+    <span class="kind kind--{{ o.kind }}" aria-hidden="true"></span>
+    <span class="nav-list__label">{% if show_schema %}<span class="muted">{{ o.schema }}.</span>{% endif %}{{ o.name }}{% if o.arguments or o.kind == "function" or o.kind == "procedure" or o.kind == "aggregate" or o.kind == "window" %}<span class="muted">({{ o.arguments }})</span>{% endif %}</span>
+    <span class="visually-hidden">({{ o.kind_label }})</span>
+  </span>
+{% endif %}

@@ -1,0 +1,10 @@
+{% for g in groups %}
+  <details class="tree tree--group" open>
+    <summary class="tree__summary tree__summary--group">{{ g.heading }} <span class="count">{{ g.objects|length }}</span></summary>
+    <ul class="nav-list">
+      {% for o in g.objects %}<li>{% include "browser/_object_item.html" with o=o %}</li>{% endfor %}
+    </ul>
+  </details>
+{% empty %}
+  <p class="sidebar__empty">This schema is empty.</p>
+{% endfor %}

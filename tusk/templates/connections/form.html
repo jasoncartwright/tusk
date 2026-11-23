@@ -1,0 +1,49 @@
+{% extends "app.html" %}
+{% block title %}{% if profile %}Edit {{ profile.name }}{% else %}New connection{% endif %} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel panel--wide">
+    <h1>{% if profile %}Edit “{{ profile.name }}”{% else %}New connection{% endif %}</h1>
+    <form method="post" class="form" novalidate id="connection-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="form__errors" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      {% include "_field.html" with field=form.name %}
+      {% include "_field.html" with field=form.url %}
+      <fieldset class="fieldset">
+        <legend>Server</legend>
+        <div class="form__grid">
+          {% include "_field.html" with field=form.host %}
+          {% include "_field.html" with field=form.port %}
+          {% include "_field.html" with field=form.database %}
+          {% include "_field.html" with field=form.sslmode %}
+        </div>
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend>Sign-in</legend>
+        <div class="form__grid">
+          {% include "_field.html" with field=form.username %}
+          {% include "_field.html" with field=form.password %}
+        </div>
+        {% include "_field.html" with field=form.ask_password %}
+        {% if form.clear_password %}{% include "_field.html" with field=form.clear_password %}{% endif %}
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend>Safety and appearance</legend>
+        {% include "_field.html" with field=form.read_only %}
+        {% include "_field.html" with field=form.is_production %}
+        {% include "_field.html" with field=form.colour %}
+        {% include "_field.html" with field=form.notes %}
+      </fieldset>
+      <div class="form__actions">
+        <button type="submit" class="button button--primary">Save connection</button>
+        <button type="button" class="button"
+                hx-post="{% if profile %}{% url 'connections:test_saved' profile.pk %}{% else %}{% url 'connections:test' %}{% endif %}"
+                hx-include="#connection-form" hx-target="#test-result" hx-indicator="#test-result"
+                hx-disabled-elt="this">Test connection</button>
+        <a class="button button--quiet" href="{% url 'connections:list' %}">Cancel</a>
+      </div>
+      <div id="test-result" class="test-result" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+{% endblock %}

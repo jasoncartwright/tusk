@@ -1,0 +1,31 @@
+{% extends "browser/base.html" %}
+{% load humanize_tusk %}
+{% block title %}{{ target.schema }} · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><span aria-current="page">{{ target.schema }}</span></li>
+    </ol>
+  </nav>
+  <h1>{{ target.schema }}</h1>
+  {% for g in groups %}
+    <section class="object-group" aria-labelledby="group-{{ g.id }}">
+      <h2 id="group-{{ g.id }}">{{ g.heading }} <span class="count">{{ g.objects|length }}</span></h2>
+      <ul class="object-list">
+        {% for o in g.objects %}
+          <li>
+            {% if o.browsable %}
+              <a href="{% url 'browser:table' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ o.schema|urlencode }}&amp;table={{ o.name|urlencode }}">{{ o.name }}</a>
+            {% else %}
+              <span>{{ o.name }}{% if g.id == "functions" %}<span class="muted">({{ o.arguments }})</span>{% endif %}</span>
+            {% endif %}
+            <span class="muted">{{ o.kind_label }}{% if o.estimate is not None %} · about {{ o.estimate|rows }}{% endif %}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% empty %}
+    <p class="muted">This schema is empty.</p>
+  {% endfor %}
+{% endblock %}
