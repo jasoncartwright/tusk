@@ -34,7 +34,7 @@
       <div class="field">
         <label for="raw-where">SQL condition</label>
         <div class="helptext" id="raw-where-hint">Runs in a read-only transaction and is combined with the filters using AND.</div>
-        <textarea name="where" id="raw-where" rows="2" aria-describedby="raw-where-hint" spellcheck="false" autocomplete="off">{{ query.where }}</textarea>
+        <textarea name="where" id="raw-where" rows="2" aria-describedby="raw-where-hint{% if query_error and query.where %} query-error{% endif %}"{% if query_error and query.where %} aria-invalid="true"{% endif %} spellcheck="false" autocomplete="off">{{ query.where }}</textarea>
       </div>
     </details>
     <div class="filter-bar__actions">
@@ -55,7 +55,7 @@
     </div>
   </form>
 
-  {% if query_error %}<p class="notice notice--error" role="alert">{{ query_error }}</p>{% endif %}
+  {% if query_error %}<p class="notice notice--error" role="alert" id="query-error">{{ query_error }}</p>{% endif %}
 
   <div class="grid-toolbar">
     <div class="grid-toolbar__actions" hx-boost="false">
@@ -98,7 +98,7 @@
 
   {% if deep_offset %}<p class="notice">Pages this deep are slow without a primary key sort. Sort by the primary key, or add a filter, to jump ahead faster.</p>{% endif %}
 
-  {% if page %}
+  {% if page or query_error %}
     <div class="grid-scroll" role="region" aria-label="Rows of {{ rel.name }}" tabindex="0">
       <table class="grid">
         <thead>
@@ -131,7 +131,7 @@
             {% endfor %}
           </tbody>
         {% empty %}
-          <tbody><tr><td colspan="{{ columns|length|add:2 }}" class="grid__empty">No rows{% if query.is_filtered %} match these filters{% endif %}.</td></tr></tbody>
+          <tbody><tr><td colspan="{{ columns|length|add:2 }}" class="grid__empty">{% if query_error %}Fix the filter above to see rows.{% else %}No rows{% if query.is_filtered %} match these filters{% endif %}.{% endif %}</td></tr></tbody>
         {% endfor %}
       </table>
     </div>
@@ -139,7 +139,7 @@
 
   <div class="status-bar">
     <p class="status-bar__item status-bar__count" aria-live="polite">
-      <span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>
+      {% if query_error %}<span id="row-count" class="muted">Filter error</span>{% else %}<span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>{% endif %}
     </p>
     {% if page %}
       <p class="status-bar__item">

@@ -70,6 +70,22 @@ async def test_select_values_are_text_with_null_and_empty_apart(conn):
     assert out.transaction == "idle"
 
 
+async def test_booleans_and_type_names_match_the_table_browser(conn):
+    out = await run(conn, "select true as y, false as n, null::bool as u, 1::int8 as big, array[1] as a")
+    res = out.results[0]
+    assert values(res) == [("true", "false", None, "1", "{1}")]
+    assert [c.display_type for c in res.columns] == [
+        "boolean",
+        "boolean",
+        "boolean",
+        "bigint",
+        "integer[]",
+    ]
+    assert res.columns[3].is_numeric and not res.columns[4].is_numeric
+    group = res.row_groups[0]
+    assert [num for _, num in group.lines[0]] == [False, False, False, True, False]
+
+
 async def test_user_types_get_names(conn):
     out = await run(conn, "select 'happy'::tusk_r.mood as m, array[1,2] as a")
     assert [c.type_name for c in out.results[0].columns] == ["tusk_r.mood", "int4[]"]

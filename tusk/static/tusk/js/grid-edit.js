@@ -9,7 +9,8 @@
 //
 // Keys: arrows move between cells, Enter or F2 edits (typing starts a fresh
 // value), Enter commits (Ctrl/Cmd+Enter in a multi-line editor), Escape
-// cancels, Tab commits and moves on. Ctrl/Cmd+S reviews and saves.
+// cancels, Tab commits and moves on. Delete sets NULL. Ctrl/Cmd+S reviews
+// and saves.
 (() => {
   "use strict";
 
@@ -227,9 +228,12 @@
     const value = currentValue(td);
     const control = makeControl(col, typed !== undefined && col.kind !== "bool" && col.kind !== "enum" ? typed : value);
     const wrap = document.createElement("div");
-    wrap.className = "cell-editor";
+    // Single-line values edit in place, exactly over the cell; multi-line
+    // and JSON values get a larger floating editor with a Set NULL button.
+    const inline = control.tagName !== "TEXTAREA";
+    wrap.className = inline ? "cell-editor cell-editor--inline" : "cell-editor";
     wrap.append(control);
-    if (col.nullable && control.tagName !== "SELECT") {
+    if (!inline && col.nullable) {
       const nullButton = document.createElement("button");
       nullButton.type = "button";
       nullButton.className = "cell-editor__null";
@@ -244,7 +248,7 @@
     td.append(wrap);
     // Keep the editor inside the scroll area: open it leftwards near the edge.
     const scroller = td.closest(".grid-scroll");
-    if (scroller && wrap.getBoundingClientRect().right > scroller.getBoundingClientRect().right) {
+    if (!inline && scroller && wrap.getBoundingClientRect().right > scroller.getBoundingClientRect().right) {
       wrap.classList.add("cell-editor--end");
     }
     control.focus();
@@ -322,6 +326,12 @@
     } else if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       startEdit(td);
+    } else if ((event.key === "Delete" || event.key === "Backspace") && !mod) {
+      // Delete sets a nullable cell to NULL (staged, like any other edit).
+      if (canEdit(td) && columnOf(td).nullable) {
+        event.preventDefault();
+        stage(td, null);
+      }
     } else if (event.key.length === 1 && !mod && !event.altKey) {
       const kind = columnOf(td)?.kind;
       if (kind === "text" || kind === "date") {

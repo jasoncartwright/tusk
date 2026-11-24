@@ -808,6 +808,9 @@
   .grid__ctl .icon-button { inline-size: 1.5rem; block-size: 1.25rem; }
   /* Row numbers sit in a sunken gutter and open the row's details. */
   .grid .grid__rownum { padding: 0 !important; background: var(--surface-sunken); text-align: end !important; }
+  /* Checkbox margins would push rows past the 21px Workbench row height. */
+  .grid .grid__ctl input[type="checkbox"] { display: block; margin: 0 auto; }
+  .grid--result .grid__rownum { padding: 0 0.4375rem !important; }
   .grid thead .grid__rownum { padding: 0.125rem 0.4375rem !important; background: var(--chrome); color: var(--text-muted); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 400; }
   .rownum {
     display: block;
@@ -1106,6 +1109,32 @@
     box-shadow: var(--shadow);
   }
   .cell-editor--end { inset-inline: auto -1px; }
+  /* In place: the same box, font and padding as the cell it replaces. */
+  .cell-editor--inline {
+    inset: 0;
+    display: block;
+    min-inline-size: 0;
+    inline-size: auto;
+    max-inline-size: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .cell-editor--inline .cell-editor__control {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    padding: 0 0.4375rem;
+    border: 0;
+    border-radius: 0;
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+    background: var(--surface);
+    font: inherit;
+    line-height: inherit;
+  }
   .cell-editor__control {
     min-inline-size: 12rem;
     padding: 0.2rem var(--space-2);

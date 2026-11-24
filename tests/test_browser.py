@@ -163,7 +163,14 @@ async def test_bad_filters_show_a_message(setup):
     client, profile, _ = setup
     response = await client.get(table_url(profile, where="id >"))
     assert response.status_code == 200
-    assert "syntax error" in response.content.decode()
+    page = response.content.decode()
+    # Tusk's own parenthesis doesn't leak into the message, the error shows
+    # once, and the grid's headers stay so the filter can be fixed in place.
+    assert "WHERE clause looks unfinished" in page and 'near ")"' not in page
+    assert page.count('role="alert"') == 1 and 'aria-invalid="true"' in page
+    assert "Fix the filter above to see rows." in page and "Counting rows" not in page
+    response = await client.get(table_url(profile, where="id > > 1"))
+    assert "WHERE clause: syntax error" in response.content.decode()
     response = await client.get(table_url(profile, col="id", op="eq", val="abc"))
     assert "invalid input syntax" in response.content.decode()
     response = await client.get(table_url(profile, after="garbage!"))
@@ -177,6 +184,22 @@ async def test_filters_are_remembered_per_table(setup):
     assert 'value="5"' in page and "item 6" not in page
     page = (await client.get(table_url(profile, reset="1"))).content.decode()
     assert "item 6" in page
+
+
+async def test_broken_filters_are_not_remembered(setup):
+    client, profile, _ = setup
+    await client.get(table_url(profile, col="id", op="eq", val="5"))
+    await client.get(table_url(profile, where="nope ="))
+    page = (await client.get(table_url(profile))).content.decode()
+    assert "nope =" not in page and 'role="alert"' not in page and "item 6" in page
+
+
+async def test_missing_objects_get_a_page_with_a_way_back(setup):
+    client, profile, _ = setup
+    response = await client.get(table_url(profile, table="missing"))
+    page = response.content.decode()
+    assert response.status_code == 404
+    assert "<h1>Not found</h1>" in page and "“missing”" in page and "Back to tusk_v" in page
 
 
 async def test_count_and_row_detail(setup):

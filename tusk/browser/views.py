@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 import psycopg
 from django.conf import settings
-from django.http import Http404, HttpResponseBadRequest, QueryDict, StreamingHttpResponse
+from django.http import HttpResponseBadRequest, QueryDict, StreamingHttpResponse
 from django.shortcuts import aget_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -58,6 +58,10 @@ class Target:
         return f"{reverse(name, args=[self.profile.pk])}?{self.query(**extra)}"
 
 
+class RelationMissing(BrowseError):
+    """The table or view in the URL doesn't exist (any more)."""
+
+
 def target_view(view):
     """Load the profile and target names; turn connection trouble into pages.
 
@@ -92,6 +96,8 @@ def target_view(view):
             return _error(request, target, services.error_message(exc), status=502)
         except psycopg.Error as exc:
             return _error(request, target, services.error_message(exc), status=400)
+        except RelationMissing as exc:
+            return _error(request, target, str(exc), status=404)
         except BrowseError as exc:
             return _error(request, target, str(exc), status=400)
         await mark_used(profile)
@@ -111,7 +117,12 @@ def _error(request, target: Target, message: str, status: int):
     return TemplateResponse(
         request,
         "browser/error.html",
-        {"target": target, "profile": target.profile, "message": message},
+        {
+            "target": target,
+            "profile": target.profile,
+            "message": message,
+            "not_found": status == 404,
+        },
         status=status,
     )
 
@@ -173,7 +184,7 @@ async def home(request, target: Target):
 async def schema(request, target: Target):
     async with services.connection(target.profile, target.db) as conn:
         if not await catalog.schema_exists(conn, target.schema):
-            raise Http404("No such schema.")
+            raise RelationMissing(f"There's no schema called “{target.schema}” in this database.")
         sidebar = await sidebar_context(request, conn, target, open_schema=target.schema)
         objects = await catalog.list_objects(conn, [target.schema])
     return TemplateResponse(
@@ -213,7 +224,10 @@ async def sidebar(request, target: Target):
 async def _relation(conn, target: Target) -> catalog.Relation:
     rel = await catalog.get_relation(conn, target.schema, target.table)
     if rel is None:
-        raise Http404("No such table or view.")
+        raise RelationMissing(
+            f"There's no table or view called “{target.table}” in “{target.schema}”. "
+            "It may have been renamed or dropped."
+        )
     return rel
 
 
@@ -237,6 +251,33 @@ async def _effective_params(request, target: Target):
                 merged[name] = params[name]
         return merged
     return params
+
+
+async def _forget(request, target: Target) -> None:
+    key = f"{target.profile.pk}|{target.db}|{target.schema}|{target.table}"
+    remembered: dict = await request.session.aget(FILTERS_KEY, {})
+    if remembered.pop(key, None) is not None:
+        await request.session.aset(FILTERS_KEY, remembered)
+
+
+def _query_error_message(exc: psycopg.Error, where: str) -> str:
+    """The Postgres message, reworded where Tusk's own wrapping shows through.
+
+    The WHERE box is sent inside parentheses, so an unfinished condition
+    ("price >") fails "at or near )", naming a bracket the user never typed.
+    """
+    message = services.error_message(exc)
+    raw = where.strip()
+    if (
+        raw
+        and isinstance(exc, psycopg.errors.SyntaxError)
+        and message.endswith('at or near ")"')
+        and raw.count("(") == raw.count(")")
+    ):
+        return "The WHERE clause looks unfinished. Check the end of the condition."
+    if raw and isinstance(exc, psycopg.errors.SyntaxError):
+        return f"WHERE clause: {message}"
+    return message
 
 
 async def _remember(request, target: Target, parsed: qp.Parsed) -> None:
@@ -272,7 +313,7 @@ async def table(request, target: Target):
         except psycopg.OperationalError:
             raise
         except psycopg.Error as exc:
-            query_error = services.error_message(exc)
+            query_error = _query_error_message(exc, parsed.query.where)
         except BrowseError as exc:
             query_error = str(exc)
         sidebar = (
@@ -280,7 +321,12 @@ async def table(request, target: Target):
             if grid_only
             else await sidebar_context(request, conn, target, open_schema=rel.schema)
         )
-    await _remember(request, target, parsed)
+    if query_error or parsed.errors:
+        # A broken filter is never remembered, so reopening the table from
+        # the sidebar starts clean instead of showing the same error again.
+        await _forget(request, target)
+    else:
+        await _remember(request, target, parsed)
     context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))
     context["query_error"] = " ".join([*parsed.errors, query_error]).strip()
     context.update(_edit_context(target, rel))

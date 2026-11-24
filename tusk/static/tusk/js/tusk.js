@@ -34,6 +34,11 @@
     autoshow(target);
   });
 
+  // Shift-click in a grid would otherwise select page text across rows.
+  document.addEventListener("mousedown", (event) => {
+    if (event.shiftKey && event.target.closest?.(".grid tbody td")) event.preventDefault();
+  });
+
   // "Select all rows on this page".
   const syncSelectAll = (root) => {
     for (const box of root.querySelectorAll("input[data-select-all]")) box.hidden = false;

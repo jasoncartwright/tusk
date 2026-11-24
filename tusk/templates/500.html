@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Something went wrong · Tusk</title>
+  <link rel="icon" href="{% static 'tusk/img/tusk-mark.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'tusk/css/tusk.css' %}">
+</head>
+<body class="app">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Tusk home">
+      <img src="{% static 'tusk/img/tusk-mark.svg' %}" alt="" width="20" height="20">
+      <span class="brand__word">tusk</span>
+    </a>
+  </header>
+  <main id="main" class="content content--solo">
+    <section class="panel">
+      <h1>Something went wrong</h1>
+      <p class="notice notice--error" role="alert">Tusk hit an unexpected error. Nothing was changed. Try again, or go back to your connections.</p>
+      <div class="form__actions">
+        <a class="button button--primary" href="/">All connections</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

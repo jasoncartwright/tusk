@@ -50,6 +50,24 @@ FETCH_BATCH = 500
 ROW_GROUP = 50
 MAX_NOTICES = 100
 NUMERIC_TYPES = {"int2", "int4", "int8", "oid", "float4", "float8", "numeric", "money"}
+BOOL_OID = 16
+# psycopg names built-in types by their internal names; show the SQL names
+# that format_type() gives (and the table browser shows) instead.
+SQL_TYPE_NAMES = {
+    "int2": "smallint",
+    "int4": "integer",
+    "int8": "bigint",
+    "float4": "real",
+    "float8": "double precision",
+    "bool": "boolean",
+    "varchar": "character varying",
+    "bpchar": "character",
+    "varbit": "bit varying",
+    "timestamptz": "timestamp with time zone",
+    "timestamp": "timestamp without time zone",
+    "timetz": "time with time zone",
+    "time": "time without time zone",
+}
 
 IDLE = TransactionStatus.IDLE
 INTRANS = TransactionStatus.INTRANS
@@ -68,7 +86,16 @@ class Column:
 
     @property
     def is_numeric(self) -> bool:
-        return self.type_name in NUMERIC_TYPES
+        return self.type_name.removesuffix("[]") in NUMERIC_TYPES and not self.is_array
+
+    @property
+    def is_array(self) -> bool:
+        return self.type_name.endswith("[]")
+
+    @property
+    def display_type(self) -> str:
+        base = self.type_name.removesuffix("[]")
+        return SQL_TYPE_NAMES.get(base, base) + ("[]" if self.is_array else "")
 
 
 @dataclass
@@ -105,8 +132,9 @@ class StatementResult:
     def row_groups(self) -> list[RowGroup]:
         """Rows in groups of ``ROW_GROUP``, so the page can skip rendering
         off-screen groups (``content-visibility``)."""
+        numeric = tuple(c.is_numeric for c in self.columns or [])
         return [
-            RowGroup(start, self.rows[start : start + ROW_GROUP])
+            RowGroup(start, self.rows[start : start + ROW_GROUP], numeric)
             for start in range(0, len(self.rows), ROW_GROUP)
         ]
 
@@ -115,6 +143,16 @@ class StatementResult:
 class RowGroup:
     start: int
     rows: list[tuple[Cell, ...]]
+    numeric: tuple[bool, ...] = ()
+
+    @property
+    def lines(self) -> list[list[tuple[Cell, bool]]]:
+        """Each row's cells paired with "is this column numeric"."""
+        flags = self.numeric
+        return [
+            [(cell, flags[i] if i < len(flags) else False) for i, cell in enumerate(row)]
+            for row in self.rows
+        ]
 
 
 @dataclass
@@ -384,6 +422,8 @@ class Runner:
         encoding = self.conn.info.encoding
         limit = self.limits.cell_limit
         room = self.limits.max_rows - len(res.rows)
+        # Booleans read as true/false, as in the table browser (libpq says t/f).
+        bools = {c for c in range(fields) if pgres.ftype(c) == BOOL_OID}
         for r in range(total):
             if room <= 0 or self._chars >= self.limits.max_chars:
                 res.more_rows = True
@@ -395,6 +435,8 @@ class Runner:
                     cells.append(Cell(None))
                     continue
                 value = bytes(raw).decode(encoding, errors="replace")
+                if c in bools:
+                    value = {"t": "true", "f": "false"}.get(value, value)
                 truncated = len(value) > limit
                 if truncated:
                     value = value[:limit]

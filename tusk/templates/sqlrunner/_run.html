@@ -39,17 +39,17 @@
             <tr>
               <th scope="col" class="grid__ctl"><span class="visually-hidden">Row number</span></th>
               {% for c in res.columns %}
-                <th scope="col"{% if c.is_numeric %} class="num"{% endif %}><span class="col-head"><span class="col-name">{{ c.name }}</span>{% if c.type_name %}<span class="col-type">{{ c.type_name }}</span>{% endif %}</span></th>
+                <th scope="col"{% if c.is_numeric %} class="num"{% endif %}><span class="col-head"><span class="col-name">{{ c.name }}</span>{% if c.type_name %}<span class="col-type">{{ c.display_type }}</span>{% endif %}</span></th>
               {% endfor %}
             </tr>
           </thead>
           {% for group in res.row_groups %}
             <tbody class="row-group">
-              {% for row in group.rows %}
+              {% for row in group.lines %}
                 <tr>
                   <th scope="row" class="grid__ctl grid__rownum">{{ group.start|add:forloop.counter }}</th>
-                  {% for cell in row %}
-                    <td{% if cell.truncated %} data-truncated{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value }}{% endif %}</td>
+                  {% for cell, num in row %}
+                    <td{% if num %} class="num"{% endif %}{% if cell.truncated %} data-truncated{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value }}{% endif %}</td>
                   {% endfor %}
                 </tr>
               {% endfor %}
