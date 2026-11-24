@@ -65,6 +65,9 @@
     --row-hover: light-dark(rgb(232 160 74 / 0.10), rgb(232 160 74 / 0.08));
     --row-stripe: light-dark(rgb(30 43 60 / 0.025), rgb(255 255 255 / 0.025));
     --success: light-dark(var(--green-600), #6CC28F);
+    --cell-changed: light-dark(rgb(232 160 74 / 0.28), rgb(232 160 74 / 0.24));
+    --cell-changed-edge: var(--accent);
+    --row-deleted: light-dark(rgb(194 54 47 / 0.10), rgb(240 138 128 / 0.12));
 
     --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -961,3 +964,99 @@
 .editor-host .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--accent-fill); color: var(--accent-on); }
 .editor-host .cm-panels { background: var(--surface); color: var(--text); border-color: var(--border); }
 .editor-host .cm-panels input, .editor-host .cm-panels button { border: 1px solid var(--border-control); border-radius: 3px; background: var(--surface-sunken); }
+
+/* Row editing */
+@layer components {
+  .grid tbody td[data-c] { cursor: cell; }
+  .grid tbody td[data-c]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .grid tbody td.is-changed { background: var(--cell-changed); box-shadow: inset 3px 0 0 var(--cell-changed-edge); }
+  .grid tbody tr.is-deleted { background: var(--row-deleted); }
+  .grid tbody tr.is-deleted td[data-c] { color: var(--text-muted); text-decoration: line-through; }
+  .grid tbody td.is-editing { position: relative; overflow: visible; padding: 0; }
+  .cell-editor {
+    position: absolute;
+    inset-block-start: -1px;
+    inset-inline-start: -1px;
+    z-index: 2;
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: calc(100% + 2px);
+    inline-size: max-content;
+    max-inline-size: 32rem;
+    padding: var(--space-1);
+    border: 2px solid var(--focus);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .cell-editor--end { inset-inline: auto -1px; }
+  .cell-editor__control {
+    min-inline-size: 12rem;
+    padding: 0.2rem var(--space-2);
+    border: 1px solid var(--border-control);
+    border-radius: 3px;
+    background: var(--surface-sunken);
+    color: var(--text);
+    font: inherit;
+  }
+  textarea.cell-editor__control { inline-size: 28rem; max-inline-size: 100%; resize: vertical; white-space: pre; }
+  .cell-editor__null {
+    justify-self: start;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-control);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--null);
+    font-family: var(--font-ui);
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .grid-toolbar__note { font-size: 0.8125rem; }
+  .menu__item--danger { color: var(--danger); }
+
+  .edit-bar {
+    position: sticky;
+    inset-block-end: var(--space-3);
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    align-items: center;
+    margin-block-start: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .edit-bar[hidden] { display: none; }
+  .edit-bar__summary { margin: 0 auto 0 0; font-weight: 600; }
+  .edit-bar__kbd { margin-inline-start: var(--space-1); font-family: var(--font-ui); font-size: 0.75rem; opacity: 0.75; }
+  .edit-status:empty { display: none; }
+  .edit-status { margin-block-start: var(--space-2); color: var(--success); font-size: 0.875rem; }
+
+  .edit-dialog { inline-size: min(44rem, calc(100vw - 2rem)); max-inline-size: none; }
+  .edit-dialog input[type="text"] { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-control); border-radius: var(--radius-small); background: var(--surface-sunken); font-family: var(--font-mono); }
+  .edit-preview h2 { margin: 0; }
+  .edit-preview form { display: grid; gap: var(--space-3); }
+  .row-form > .helptext { color: var(--text-muted); font-size: 0.875rem; }
+  .sql-preview { display: grid; gap: var(--space-2); max-block-size: 50dvh; margin: 0; padding: 0; overflow: auto; list-style: none; counter-reset: stmt; }
+  .sql-preview li { border-radius: var(--radius-small); background: var(--surface-sunken); }
+  .sql-preview pre { margin: 0; padding: var(--space-2) var(--space-3); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sql-preview__failed { outline: 2px solid var(--danger); }
+  .edit-page { display: grid; gap: var(--space-4); max-inline-size: 48rem; }
+
+  .dialog__actions { margin: 0; }
+  .row-form { display: grid; gap: var(--space-3); }
+  .row-form__field { padding-block-end: var(--space-3); border-block-end: 1px solid var(--border); }
+  .row-form__label { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+  .row-form__label .col-type { grid-column: auto; }
+  .row-form__control { display: grid; grid-template-columns: 6.5rem 1fr; gap: var(--space-2); align-items: start; }
+  .row-form__control :is(input, textarea, select) { min-inline-size: 0; font-family: var(--font-mono); font-size: 0.875rem; }
+  .row-form__control .row-form__mode { font-family: var(--font-ui); }
+  .row-form__text { resize: vertical; }
+  .row-form__field:has(.row-form__mode option[value="value"]:not(:checked)) .row-form__control > :last-child { opacity: 0.5; }
+  .row-form__actions { position: sticky; inset-block-end: calc(var(--space-6) * -1); margin-block-end: calc(var(--space-6) * -1); padding-block: var(--space-3) var(--space-4); background: var(--surface); }
+}
+

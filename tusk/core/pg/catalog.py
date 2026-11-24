@@ -92,6 +92,34 @@ class Column:
     default: str | None
     comment: str | None
     is_pk: bool = False
+    # 's' for a stored generated column, '' otherwise.
+    generated: str = ""
+    # 'a' (GENERATED ALWAYS AS IDENTITY), 'd' (BY DEFAULT) or ''.
+    identity: str = ""
+    # Labels of an enum type, in order; empty for other types.
+    enum_values: tuple[str, ...] = ()
+
+    @property
+    def is_bool(self) -> bool:
+        return self.type == "boolean"
+
+    @property
+    def is_date(self) -> bool:
+        return self.type == "date"
+
+    @property
+    def is_array(self) -> bool:
+        return self.category == "A"
+
+    @property
+    def editable(self) -> bool:
+        """Whether a row edit can set this column. Generated columns and
+        GENERATED ALWAYS identity columns only take their default."""
+        return not self.generated and self.identity != "a"
+
+    @property
+    def has_default(self) -> bool:
+        return self.default is not None or bool(self.identity) or bool(self.generated)
 
     @property
     def is_numeric(self) -> bool:
@@ -137,6 +165,23 @@ class Relation:
         if self.kind in ("r", "m"):
             return "ctid"
         return "offset"
+
+    @property
+    def editable(self) -> bool:
+        """Rows can be edited in place: a table with a primary key.
+
+        Without one there is no stable way to point at a row (``ctid``
+        changes on every update and after VACUUM FULL), so those tables are
+        read-only here; the SQL editor can still change them."""
+        return self.kind in ("r", "p") and bool(self.primary_key)
+
+    @property
+    def not_editable_reason(self) -> str:
+        if self.editable:
+            return ""
+        if self.kind not in ("r", "p"):
+            return f"A {self.kind_label} can't be edited here."
+        return "This table has no primary key, so its rows can't be edited here."
 
 
 async def current_database(conn: psycopg.AsyncConnection) -> str:
@@ -292,7 +337,12 @@ async def get_relation(conn: psycopg.AsyncConnection, schema: str, name: str) ->
         """
         SELECT a.attnum, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
                t.typcategory::text, pg_get_expr(d.adbin, d.adrelid),
-               col_description(a.attrelid, a.attnum)
+               col_description(a.attrelid, a.attnum),
+               a.attgenerated::text, a.attidentity::text,
+               CASE WHEN t.typtype = 'e' THEN ARRAY(
+                 SELECT e.enumlabel::text FROM pg_enum e
+                 WHERE e.enumtypid = t.oid ORDER BY e.enumsortorder)
+               END
         FROM pg_attribute a
         JOIN pg_type t ON t.oid = a.atttypid
         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
@@ -311,10 +361,22 @@ async def get_relation(conn: psycopg.AsyncConnection, schema: str, name: str) ->
             default=default,
             comment=col_comment,
             is_pk=attname in primary_key,
+            generated=generated or "",
+            identity=identity or "",
+            enum_values=tuple(enum_values or ()),
         )
-        for attnum, attname, type_, not_null, category, default, col_comment in (
-            await cur.fetchall()
-        )
+        for (
+            attnum,
+            attname,
+            type_,
+            not_null,
+            category,
+            default,
+            col_comment,
+            generated,
+            identity,
+            enum_values,
+        ) in await cur.fetchall()
     )
     return Relation(
         oid=oid,

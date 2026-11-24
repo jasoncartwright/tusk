@@ -1,0 +1,42 @@
+<div class="dialog__body edit-preview">
+  <h2 id="edit-dialog-title">{% if production %}Save to a production server?{% else %}Review changes{% endif %}</h2>
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
+  {% if statements %}
+    <p id="edit-dialog-desc">
+      {% if production %}<strong>{{ profile.name }}</strong> is marked as production. {% endif %}
+      {% if total == 1 %}This statement runs{% else %}These {{ total }} statements run{% endif %} in one transaction on <code>{{ target.db }}</code>. If any of them fails, or a row changed since you loaded it, nothing is saved.
+    </p>
+    <ol class="sql-preview" aria-label="SQL to run">
+      {% for text in statements %}<li{% if forloop.counter0 == failed %} class="sql-preview__failed" aria-current="step"{% endif %}><pre><code>{{ text }}</code></pre></li>{% endfor %}
+    </ol>
+    {% if stale %}
+      <div class="form__actions">
+        <a class="button button--primary" href="{{ table_url }}">Reload the table</a>
+        <button type="button" class="button" commandfor="edit-dialog" command="close">Back</button>
+      </div>
+    {% else %}
+      <form method="post" action="{{ save_url }}" hx-post="{{ save_url }}" hx-target="#edit-dialog" hx-swap="innerHTML" data-save-form>
+        {% csrf_token %}
+        <input type="hidden" name="step" value="save">
+        <input type="hidden" name="changes" value="{{ changes_json }}">
+        <input type="hidden" name="digest" value="{{ digest }}">
+        {% if production %}
+          <div class="field">
+            <label for="confirm-db">Type the database name, <code>{{ target.db }}</code>, to confirm</label>
+            {% if confirm_error %}<ul class="errorlist" id="confirm-db-error"><li>{{ confirm_error }}</li></ul>{% endif %}
+            <input type="text" id="confirm-db" name="confirm_db" required autocomplete="off" spellcheck="false" autofocus{% if confirm_error %} aria-invalid="true" aria-describedby="confirm-db-error"{% endif %}>
+          </div>
+        {% endif %}
+        <div class="form__actions">
+          <button type="submit" class="button {% if production or counts.delete %}button--danger{% else %}button--primary{% endif %}" aria-keyshortcuts="Control+S Meta+S"{% if not production %} autofocus{% endif %}>Save changes</button>
+          <button type="button" class="button" commandfor="edit-dialog" command="close">Back</button>
+        </div>
+      </form>
+    {% endif %}
+  {% else %}
+    <div class="form__actions">
+      <button type="button" class="button" commandfor="edit-dialog" command="close" autofocus>Back</button>
+    </div>
+  {% endif %}
+</div>

@@ -3,6 +3,9 @@
     <h2 id="row-detail-title">Row in {{ rel.name }}</h2>
     <form method="dialog"><button type="submit" class="icon-button" aria-label="Close">×</button></form>
   </div>
+  {% if edit_url %}
+    <p class="dialog__actions"><button type="button" class="button" hx-get="{{ edit_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false">Edit row</button></p>
+  {% endif %}
   <dl class="row-fields">
     {% for f in fields %}
       <div class="row-field">

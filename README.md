@@ -4,14 +4,31 @@ Tusk is a self-hosted, single-user web client for PostgreSQL. Save
 connections, browse schemas and tables, filter and edit rows, and run SQL
 with history, from a browser, on your own server.
 
-> **Status: phase 3 (query editor).** Save connections (passwords encrypted
+> **Status: phase 4 (row editing).** Save connections (passwords encrypted
 > at rest, or asked for each time), browse databases, schemas and objects,
 > page through tables of any size with sorting, filters, a raw WHERE clause,
 > a row detail view and CSV, TSV, JSON or SQL INSERT export, and run SQL in
 > an editor with highlighting and autocomplete: run the statement under the
 > cursor or a selection, see several result sets, cancel, EXPLAIN, keep a
 > transaction open across runs, and come back to history and saved queries.
-> Row editing comes next.
+> Edit, add and delete rows in the table grid, with the SQL shown before
+> anything is saved.
+
+### Editing rows
+
+- Double-click a cell, or move to it with the arrow keys and press Enter or
+  start typing. Enter keeps the value, Esc cancels, Tab moves on. Booleans
+  and enums get a picker, JSON a multi-line box, and nullable columns a
+  "Set NULL" button. The ⋯ button opens the whole row, with Edit row; Add
+  row and "Delete selected rows" sit in the toolbar.
+- Edits are staged (they survive paging and sorting) until you press
+  Review and save (Ctrl/⌘+S). The review shows the exact SQL; it runs in one
+  transaction, so one failure saves nothing.
+- Rows are found by primary key, and each UPDATE checks that the columns it
+  changes still hold the values you started from: if someone else changed
+  the row meanwhile, nothing is saved. Tables without a primary key, views
+  and read-only connections can't be edited here (use the SQL editor).
+  Production connections need the database name typed in to save.
 
 ### The query editor
 
