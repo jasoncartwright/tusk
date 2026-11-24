@@ -78,8 +78,8 @@ async def test_editor_page(setup):
     assert "<h1>SQL editor</h1>" in page
     assert 'id="sql"' in page and "vendor/codemirror.js" in page
     assert page.count("<h1") == 1
-    # The sidebar and the top bar link to the editor.
-    assert 'class="sidebar__editor-link' in page and 'aria-current="page">SQL editor' in page
+    # The toolbar's view switch links to the editor and marks it current.
+    assert 'class="mode-switch__item"' in page and 'aria-current="page">SQL editor' in page
 
 
 async def test_editor_requires_login(seeded, async_client, client, django_user_model):
