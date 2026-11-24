@@ -283,8 +283,29 @@ async def table(request, target: Target):
     await _remember(request, target, parsed)
     context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))
     context["query_error"] = " ".join([*parsed.errors, query_error]).strip()
+    context.update(_edit_context(target, rel))
+    # Reloads this page of the grid after a save, with the same filters.
+    paging = [(n, params[n]) for n in ("after", "before", "offset") if params.get(n)]
+    context["refresh_url"] = (
+        target.url("browser:table") + "&" + qp.encode([*qp.state_pairs(parsed), *paging])
+    )
     template = "browser/_grid.html" if grid_only else "browser/table.html"
     return TemplateResponse(request, template, context)
+
+
+def _edit_context(target: Target, rel) -> dict:
+    from .editing import can_edit, edit_columns
+
+    editable = can_edit(target, rel)
+    return {
+        "editable": editable,
+        "edit_columns_json": json.dumps(edit_columns(rel)) if editable else "",
+        "edit_url": target.url("browser:edit") if editable else "",
+        "new_row_url": target.url("browser:row_form") if editable else "",
+        "not_editable_reason": (
+            "This connection is read-only." if target.profile.read_only else rel.not_editable_reason
+        ),
+    }
 
 
 def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
@@ -329,6 +350,7 @@ def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
                     "index": index + 1,
                     "number": position + 1 if not page.keyset else None,
                     "detail_url": detail,
+                    "edit_url": target.url("browser:row_form", key=row.key) if rel.editable else "",
                     "cells": list(zip(rel.columns, row.cells, strict=True)),
                 }
             )
@@ -402,10 +424,13 @@ async def row(request, target: Target):
         if col.is_bytea and cell.value and cell.value.startswith("\\x"):
             byte_count = (len(cell.value) - 2) // 2
         fields.append({"col": col, "cell": cell, "pretty": pretty, "bytes": byte_count})
+    from .editing import can_edit
+
+    edit_url = target.url("browser:row_form", key=key) if can_edit(target, rel) else ""
     return TemplateResponse(
         request,
         "browser/_row_detail.html",
-        _base(target, rel=rel, fields=fields, limit=browse.DETAIL_LIMIT),
+        _base(target, rel=rel, fields=fields, limit=browse.DETAIL_LIMIT, edit_url=edit_url),
     )
 
 

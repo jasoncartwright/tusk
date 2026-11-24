@@ -1,0 +1,16 @@
+{% extends "browser/base.html" %}
+{% block title %}Review changes · {{ rel.name }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{{ table_url }}">{{ rel.schema }}.{{ rel.name }}</a></li>
+      <li><span aria-current="page">Review changes</span></li>
+    </ol>
+  </nav>
+  <h1 class="visually-hidden">Review changes to {{ rel.name }}</h1>
+  <div class="edit-page">
+    {% include "browser/_edit_preview.html" %}
+    <p><a href="{{ table_url }}">Back to {{ rel.name }}</a></p>
+  </div>
+{% endblock %}

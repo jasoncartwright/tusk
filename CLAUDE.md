@@ -88,10 +88,16 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
 - `tusk/connections/`: saved connection profiles (`ConnectionProfile`), the
   connection form with URL paste and test button, "ask every time" passwords.
 - `tusk/browser/`: async views for databases, schemas, the table grid, row
-  detail, exact count and export. Names travel in the query string
+  detail, exact count, export and row editing (`editing.py`). Names travel in the query string
   (`?db=&schema=&table=`), never the path. `core/pg/catalog.py` does the
   introspection, `core/pg/browse.py` the paging, filters and export, and
   `core/pg/pool.py` keeps one small pool per profile and database.
+  Row edits are built and run by `core/pg/edit.py`: every statement is
+  composed twice from the same parts, as display SQL (`Identifier`,
+  `Literal`) for the preview and as an executed query (`Ident`,
+  placeholders); saving re-plans and must match the previewed digest. Only
+  tables with a primary key are editable; read-only profiles never are.
+  The grid's editing island is `static/tusk/js/grid-edit.js`.
 - `tusk/sqlrunner/`: the query editor (async views), `SavedQuery` and
   `QueryHistory`. `core/pg/sqltext.py` splits and classifies the user's SQL,
   `core/pg/runner.py` runs it (one statement per message in pipeline mode,

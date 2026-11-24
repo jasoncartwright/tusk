@@ -1,5 +1,8 @@
 {% load humanize_tusk %}
-<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-swap="outerHTML show:none">
+<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-swap="outerHTML show:none"{% if editable %} data-editable data-columns="{{ edit_columns_json }}"{% endif %}>
+  {% if editable %}
+    <span hidden hx-get="{{ refresh_url }}" hx-trigger="tusk:saved from:body, tusk:refresh from:body" hx-target="#grid-region" hx-swap="outerHTML show:none" hx-push-url="false"></span>
+  {% endif %}
   <form class="filter-bar" method="get" action="{% url 'browser:table' profile.pk %}">
     <input type="hidden" name="db" value="{{ target.db }}">
     <input type="hidden" name="schema" value="{{ rel.schema }}">
@@ -64,6 +67,11 @@
       </p>
     {% endif %}
     <div class="grid-toolbar__actions" hx-boost="false">
+      {% if editable %}
+        <button type="button" class="button" hx-get="{{ new_row_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-haspopup="dialog">Add row</button>
+      {% elif rel.kind == "r" or rel.kind == "p" %}
+        <p class="grid-toolbar__note muted">{{ not_editable_reason }}</p>
+      {% endif %}
       <button type="button" class="button" popovertarget="export-menu">Export</button>
       <div id="export-menu" class="menu menu--export" popover>
         <p class="menu__label">All {% if query.is_filtered %}matching {% endif %}rows</p>
@@ -85,6 +93,10 @@
             <p class="menu__label">Download</p>
             <button type="submit" class="menu__item" name="format" value="csv">Download CSV</button>
             <button type="submit" class="menu__item" name="format" value="json">Download JSON</button>
+            {% if editable %}
+              <p class="menu__label">Change</p>
+              <button type="submit" class="menu__item menu__item--danger" formaction="{{ edit_url }}" name="action" value="delete" data-stage-delete>Delete selected rows…</button>
+            {% endif %}
           </div>
           <span id="copy-status" class="muted" role="status"></span>
         </form>
@@ -117,11 +129,11 @@
         {% for group in row_groups %}
           <tbody class="row-group">
             {% for r in group %}
-              <tr>
+              <tr{% if editable %} data-key="{{ r.key }}"{% endif %}>
                 <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
                 <td class="grid__ctl"><button type="button" class="icon-button" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show row details" aria-haspopup="dialog">⋯</button></td>
                 {% for col, cell in r.cells %}
-                  <td{% if col.is_numeric %} class="num"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
+                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
                 {% endfor %}
               </tr>
             {% endfor %}
