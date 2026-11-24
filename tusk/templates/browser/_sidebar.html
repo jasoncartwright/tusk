@@ -6,7 +6,7 @@
   </button>
   <div id="db-menu" class="menu menu--db" popover>
     {% for d in sidebar.databases %}
-      <a class="menu__item{% if d.name == target.db %} menu__item--current{% endif %}" href="{% url 'browser:home' profile.pk %}?db={{ d.name|urlencode }}"{% if d.name == target.db %} aria-current="page"{% endif %}>{{ d.name }}</a>
+      <a class="menu__item{% if d.name == target.db %} menu__item--current{% endif %}" title="{{ d.name }}" href="{% url 'browser:home' profile.pk %}?db={{ d.name|urlencode }}"{% if d.name == target.db %} aria-current="page"{% endif %}>{{ d.name }}</a>
     {% empty %}
       <p class="menu__empty">No other databases you can connect to.</p>
     {% endfor %}
