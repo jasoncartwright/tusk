@@ -202,6 +202,29 @@ async def test_missing_objects_get_a_page_with_a_way_back(setup):
     assert "<h1>Not found</h1>" in page and "“missing”" in page and "Back to tusk_v" in page
 
 
+async def test_palette_finds_tables_and_escapes_names(setup):
+    client, profile, _ = setup
+    page = (await client.get(url("browser:palette", profile, q="odd"))).content.decode()
+    assert 'role="option"' in page and "odd/table?name=&quot;%s&quot;" in page
+    assert "table=odd/table%3Fname%3D%22%25s%22" in page
+    # Functions aren't browsable, so they never show up as destinations.
+    assert (
+        "tusk_v.</span>f<"
+        not in (await client.get(url("browser:palette", profile, q="f"))).content.decode()
+    )
+    assert (
+        'role="option"' not in (await client.get(url("browser:palette", profile))).content.decode()
+    )
+
+
+async def test_pages_carry_the_palette_and_shortcuts(setup):
+    client, profile, _ = setup
+    page = (await client.get(table_url(profile))).content.decode()
+    assert 'id="palette"' in page and 'data-results-url="/c/' in page
+    assert 'id="shortcuts"' in page and 'rel="manifest"' in page
+    assert "js/grid.js" in page and 'class="sidebar-resizer"' in page
+
+
 async def test_count_and_row_detail(setup):
     client, profile, _ = setup
     count = await client.get(url("browser:count", profile, schema="tusk_v", table="items"))

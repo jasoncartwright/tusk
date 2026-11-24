@@ -20,6 +20,8 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
+from psycopg import sql
+
 # --- Tokens --------------------------------------------------------------------
 
 WORD, QUOTED, STRING, DOLLAR, COMMENT, PARAM, NUMBER, PUNCT, OP, SPACE = (
@@ -502,3 +504,15 @@ def statement_at(text: str, offset: int) -> Statement | None:
         if stmt.start <= offset <= stmt.end:
             return stmt
     return best or (statements[0] if statements else None)
+
+
+def select_all(schema: str, table: str, limit: int = 100) -> str:
+    """Starter SQL for "Open in SQL editor": every column of one table.
+
+    Only ever shown in the editor for the user to run; names are quoted with
+    ``sql.Identifier``, so any name round-trips safely.
+    """
+    query = sql.SQL("SELECT *\nFROM {}\nLIMIT {};").format(
+        sql.Identifier(schema, table), sql.Literal(int(limit))
+    )
+    return query.as_string(None)

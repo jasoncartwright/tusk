@@ -157,6 +157,31 @@ async def sidebar_context(request, conn, target: Target, *, open_schema: str = "
     }
 
 
+@require_GET
+@target_view
+async def palette(request, target: Target):
+    """Command palette results for this connection: browsable objects and
+    saved queries whose names contain the typed text."""
+    q = request.GET.get("q", "").strip()[:100]
+    objects, saved = [], []
+    if q:
+        show_system = bool(await request.session.aget(SHOW_SYSTEM_KEY, False))
+        async with services.connection(target.profile, target.db) as conn:
+            schemas = await catalog.list_schemas(conn, include_system=show_system)
+            found = await catalog.list_objects(conn, [s.name for s in schemas], q=q, limit=60)
+        objects = [o for o in found if o.browsable][:30]
+        from tusk.sqlrunner.views import saved_queries_for
+
+        user = await request.auser()
+        needle = q.casefold()
+        saved = [
+            s for s in await saved_queries_for(user, target.profile) if needle in s.name.casefold()
+        ][:10]
+    return TemplateResponse(
+        request, "browser/_palette_results.html", _base(target, objects=objects, saved=saved, q=q)
+    )
+
+
 def _base(target: Target, **extra) -> dict:
     return {"target": target, "profile": target.profile, **extra}
 

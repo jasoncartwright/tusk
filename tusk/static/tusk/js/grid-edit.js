@@ -21,7 +21,6 @@
   const updates = new Map();
   const deletes = new Set();
   let columns = [];
-  let active = null; // the focusable cell
   let editing = null; // { td, control, original, cancelled }
 
   const region = () => document.getElementById("grid-region");
@@ -151,23 +150,19 @@
 
   // --- Focus and movement -------------------------------------------------
 
+  // grid.js owns the active cell and the selection.
   function activate(td, focus = true) {
-    if (active && active !== td) active.removeAttribute("tabindex");
-    active = td;
-    td.tabIndex = 0;
-    if (focus) td.focus({ preventScroll: false });
+    window.Tusk?.grid?.activate(td, { focus });
   }
+  const isActive = (td) => window.Tusk?.grid?.isActive(td) ?? false;
 
   // ``grid``: the new region. During an htmx swap the old one may still be
   // in the document, so look it up from the event, not by id.
   function initGrid(grid = region()) {
-    active = null;
     editing = null;
     if (!grid?.hasAttribute("data-editable")) return;
     readColumns(grid);
     restore(grid);
-    const first = grid.querySelector("tbody td[data-c]");
-    if (first) activate(first, false);
   }
 
   function neighbour(td, dx, dy) {
@@ -277,12 +272,6 @@
 
   // --- Events ------------------------------------------------------------------
 
-  document.addEventListener("click", (event) => {
-    if (!editable()) return;
-    const td = event.target.closest(".grid tbody td[data-c]");
-    if (td && !td.classList.contains("is-editing")) activate(td);
-  });
-
   document.addEventListener("dblclick", (event) => {
     if (!editable()) return;
     const td = event.target.closest(".grid tbody td[data-c]");
@@ -315,24 +304,18 @@
     }
 
     const td = event.target.closest?.(".grid tbody td[data-c]");
-    if (!td || td !== active) return;
-    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (moves[event.key]) {
-      const next = neighbour(td, ...moves[event.key]);
-      if (next) {
-        event.preventDefault();
-        activate(next);
-      }
-    } else if (event.key === "Enter" || event.key === "F2") {
+    if (!td || !isActive(td)) return;
+    if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       startEdit(td);
     } else if ((event.key === "Delete" || event.key === "Backspace") && !mod) {
-      // Delete sets a nullable cell to NULL (staged, like any other edit).
-      if (canEdit(td) && columnOf(td).nullable) {
+      // Delete sets the selected nullable cells to NULL (staged).
+      const cells = selection(td).filter(canSetNull);
+      if (cells.length) {
         event.preventDefault();
-        stage(td, null);
+        setNull(cells);
       }
-    } else if (event.key.length === 1 && !mod && !event.altKey) {
+    } else if (event.key.length === 1 && event.key !== " " && !mod && !event.altKey) {
       const kind = columnOf(td)?.kind;
       if (kind === "text" || kind === "date") {
         event.preventDefault();
@@ -340,6 +323,94 @@
       }
     }
   });
+
+  // --- Selection actions (paste, Set NULL, delete), used by grid.js too ------
+
+  function selection(td) {
+    const cells = window.Tusk?.grid?.selectedCells() || [];
+    return cells.length ? cells.filter((c) => c.hasAttribute("data-c")) : [td];
+  }
+
+  const canSetNull = (td) => canEdit(td) && columnOf(td).nullable;
+
+  function setNull(cells) {
+    for (const td of cells) if (canSetNull(td)) stage(td, null);
+  }
+
+  function deleteRows(keys) {
+    for (const key of keys) {
+      deletes.add(key);
+      updates.delete(key);
+      const tr = region()?.querySelector(`tr[data-key="${CSS.escape(key)}"]`);
+      tr?.classList.add("is-deleted");
+    }
+    restore();
+    syncBar();
+  }
+
+  // Tab-separated text (as spreadsheets copy it) into the grid, staged.
+  function parseTsv(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else field += ch;
+      } else if (ch === '"' && field === "") quoted = true;
+      else if (ch === "\t") { row.push(field); field = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); rows.push(row); row = []; field = "";
+      } else field += ch;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    return rows;
+  }
+
+  function paste(td, text) {
+    const grid = window.Tusk?.grid;
+    const matrix = parseTsv(text);
+    if (!matrix.length || !grid) return 0;
+    const chosen = selection(td);
+    let count = 0;
+    if (matrix.length === 1 && matrix[0].length === 1 && chosen.length > 1) {
+      // One value into a selection fills every selected cell.
+      for (const cell of chosen) if (canEdit(cell)) { stage(cell, matrix[0][0]); count++; }
+      return count;
+    }
+    const start = chosen[0] || td;
+    matrix.forEach((values, dr) => {
+      values.forEach((value, dc) => {
+        const cell = grid.cellAt(start, dr, dc);
+        if (cell?.hasAttribute("data-c") && canEdit(cell)) { stage(cell, value); count++; }
+      });
+    });
+    return count;
+  }
+
+  document.addEventListener("paste", (event) => {
+    if (!editable() || editing) return;
+    const td = document.activeElement?.closest?.(".grid tbody td[data-c]");
+    if (!td) return;
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
+    event.preventDefault();
+    const count = paste(td, text.replace(/\r?\n$/, ""));
+    const status = document.getElementById("edit-status");
+    if (status) status.textContent = count ? `Pasted into ${count.toLocaleString()} ${count === 1 ? "cell" : "cells"}. Review before saving.` : "Nothing here can be pasted into.";
+  });
+
+  window.Tusk = window.Tusk || {};
+  window.Tusk.gridEdit = {
+    active: () => editable(),
+    canSetNull: (td) => td.hasAttribute("data-c") && canSetNull(td),
+    setNull,
+    deleteRows,
+  };
 
   function saveShortcut() {
     const dialog = document.getElementById("edit-dialog");

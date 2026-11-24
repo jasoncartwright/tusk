@@ -1,5 +1,5 @@
 {% load humanize_tusk %}
-<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-swap="outerHTML show:none"{% if editable %} data-editable data-columns="{{ edit_columns_json }}"{% endif %}>
+<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-indicator="#grid-region" hx-swap="outerHTML show:none"{% if editable %} data-editable data-columns="{{ edit_columns_json }}"{% endif %}>
   {% if editable %}
     <span hidden hx-get="{{ refresh_url }}" hx-trigger="tusk:saved from:body, tusk:refresh from:body" hx-target="#grid-region" hx-swap="outerHTML show:none" hx-push-url="false"></span>
   {% endif %}
@@ -125,7 +125,7 @@
                 <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
                 {% firstof r.number r.index as n %}<td class="grid__ctl grid__rownum"><button type="button" class="rownum" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show details for row {{ n }}" aria-haspopup="dialog">{{ n }}</button></td>
                 {% for col, cell in r.cells %}
-                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
+                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% endif %}{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
                 {% endfor %}
               </tr>
             {% endfor %}
@@ -139,13 +139,14 @@
 
   <div class="status-bar">
     <p class="status-bar__item status-bar__count" aria-live="polite">
-      {% if query_error %}<span id="row-count" class="muted">Filter error</span>{% else %}<span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>{% endif %}
+      {% if query_error %}<span id="row-count" class="muted">Filter error</span>{% else %}<span id="row-count" data-background hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>{% endif %}
     </p>
     {% if page %}
       <p class="status-bar__item">
         {% if row_count %}{% if page.keyset %}{{ row_count }} on this page{% else %}Rows {{ start|add:1|thousands }} to {{ start|add:row_count|thousands }}{% endif %}{% else %}No rows{% endif %}
       </p>
     {% endif %}
+    <p class="status-bar__item" id="selection-status" role="status"></p>
     {% if profile.read_only %}<p class="status-bar__item">Read-only connection</p>{% endif %}
     {% if first_url or prev_url or next_url %}
       <nav class="pager" aria-label="Pages">

@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("schema/", views.schema, name="schema"),
     path("sidebar/", views.sidebar, name="sidebar"),
+    path("palette/", views.palette, name="palette"),
     path("table/", views.table, name="table"),
     path("table/row/", views.row, name="row"),
     path("table/row/form/", editing.row_form, name="row_form"),

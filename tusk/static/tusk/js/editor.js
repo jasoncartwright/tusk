@@ -381,6 +381,25 @@
     }
   });
 
+  // A live elapsed time beside "Running…", so a long query visibly ticks.
+  const running = form.parentElement.querySelector(".editor-running") || document.querySelector(".editor-running");
+  let runTimer = 0;
+  document.body.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.detail.elt !== form || !running) return;
+    const started = performance.now();
+    clearInterval(runTimer);
+    running.textContent = "Running…";
+    runTimer = setInterval(() => {
+      const seconds = (performance.now() - started) / 1000;
+      running.textContent = seconds < 1 ? "Running…" : `Running… ${seconds.toFixed(1)} s`;
+    }, 100);
+  });
+  document.body.addEventListener("htmx:afterRequest", (event) => {
+    if (event.detail.elt !== form) return;
+    clearInterval(runTimer);
+    runTimer = 0;
+  });
+
   // Point at the error Postgres reported.
   document.body.addEventListener("htmx:afterSwap", (event) => {
     if (event.detail.target.id !== "results") return;
