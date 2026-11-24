@@ -12,19 +12,18 @@
     {% endfor %}
   </div>
 </div>
+{% if sidebar.saved_queries %}
 <div class="sidebar__section">
-  <a class="sidebar__editor-link button" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}">SQL editor</a>
-  {% if sidebar.saved_queries %}
-    <details class="tree tree--saved" open>
-      <summary class="tree__summary tree__summary--group">Saved queries <span class="count">{{ sidebar.saved_queries|length }}</span></summary>
-      <ul class="nav-list tree__body">
-        {% for q in sidebar.saved_queries %}
-          <li><a class="nav-list__item" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}&amp;saved={{ q.pk }}"><span class="kind kind--q" aria-hidden="true"></span><span class="nav-list__label">{{ q.name }}</span></a></li>
-        {% endfor %}
-      </ul>
-    </details>
-  {% endif %}
+  <details class="tree tree--saved" open>
+    <summary class="tree__summary tree__summary--group">Saved queries <span class="count">{{ sidebar.saved_queries|length }}</span></summary>
+    <ul class="nav-list tree__body">
+      {% for q in sidebar.saved_queries %}
+        <li><a class="nav-list__item" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}&amp;saved={{ q.pk }}"><span class="kind kind--q" aria-hidden="true"></span><span class="nav-list__label">{{ q.name }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </details>
 </div>
+{% endif %}
 <div class="sidebar__section">
   <form class="sidebar-search" role="search"
         hx-get="{% url 'browser:sidebar' profile.pk %}" hx-target="#sidebar-tree" hx-swap="outerHTML"

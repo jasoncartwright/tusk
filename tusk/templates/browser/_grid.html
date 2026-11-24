@@ -58,14 +58,6 @@
   {% if query_error %}<p class="notice notice--error" role="alert">{{ query_error }}</p>{% endif %}
 
   <div class="grid-toolbar">
-    <p class="grid-toolbar__count" aria-live="polite">
-      <span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>
-    </p>
-    {% if page %}
-      <p class="grid-toolbar__range muted">
-        {% if row_count %}{% if page.keyset %}{{ row_count }} on this page{% else %}Rows {{ start|add:1|thousands }} to {{ start|add:row_count|thousands }}{% endif %}{% else %}No rows{% endif %}
-      </p>
-    {% endif %}
     <div class="grid-toolbar__actions" hx-boost="false">
       {% if editable %}
         <button type="button" class="button" hx-get="{{ new_row_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-haspopup="dialog">Add row</button>
@@ -114,7 +106,7 @@
             <th scope="col" class="grid__ctl">
               {% if rel.identity != "offset" %}<input type="checkbox" data-select-all aria-label="Select all rows on this page" hidden>{% else %}<span class="visually-hidden">Select</span>{% endif %}
             </th>
-            <th scope="col" class="grid__ctl"><span class="visually-hidden">Details</span></th>
+            <th scope="col" class="grid__ctl grid__rownum"><span aria-hidden="true">#</span><span class="visually-hidden">Row details</span></th>
             {% for c in columns %}
               <th scope="col"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}{% if c.col.is_numeric %} class="num"{% endif %}>
                 <a class="sort-link" href="{{ c.sort_url }}" title="{% if c.col.comment %}{{ c.col.comment }} · {% endif %}Sort by {{ c.col.name }}">
@@ -131,7 +123,7 @@
             {% for r in group %}
               <tr{% if editable %} data-key="{{ r.key }}"{% endif %}>
                 <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
-                <td class="grid__ctl"><button type="button" class="icon-button" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show row details" aria-haspopup="dialog">⋯</button></td>
+                {% firstof r.number r.index as n %}<td class="grid__ctl grid__rownum"><button type="button" class="rownum" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show details for row {{ n }}" aria-haspopup="dialog">{{ n }}</button></td>
                 {% for col, cell in r.cells %}
                   <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
                 {% endfor %}
@@ -143,12 +135,24 @@
         {% endfor %}
       </table>
     </div>
+  {% endif %}
+
+  <div class="status-bar">
+    <p class="status-bar__item status-bar__count" aria-live="polite">
+      <span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>
+    </p>
+    {% if page %}
+      <p class="status-bar__item">
+        {% if row_count %}{% if page.keyset %}{{ row_count }} on this page{% else %}Rows {{ start|add:1|thousands }} to {{ start|add:row_count|thousands }}{% endif %}{% else %}No rows{% endif %}
+      </p>
+    {% endif %}
+    {% if profile.read_only %}<p class="status-bar__item">Read-only connection</p>{% endif %}
     {% if first_url or prev_url or next_url %}
       <nav class="pager" aria-label="Pages">
-        {% if first_url %}<a class="button" href="{{ first_url }}">First page</a>{% endif %}
-        {% if prev_url %}<a class="button" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
-        {% if next_url %}<a class="button" href="{{ next_url }}" rel="next">Next</a>{% endif %}
+        {% if first_url %}<a class="button button--small" href="{{ first_url }}">First page</a>{% endif %}
+        {% if prev_url %}<a class="button button--small" href="{{ prev_url }}" rel="prev">Previous</a>{% endif %}
+        {% if next_url %}<a class="button button--small" href="{{ next_url }}" rel="next">Next</a>{% endif %}
       </nav>
     {% endif %}
-  {% endif %}
+  </div>
 </div>
