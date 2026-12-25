@@ -109,7 +109,7 @@
             <th scope="col" class="grid__ctl grid__rownum"><span aria-hidden="true">#</span><span class="visually-hidden">Row details</span></th>
             {% for c in columns %}
               <th scope="col"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}{% if c.col.is_numeric %} class="num"{% endif %}>
-                <a class="sort-link" href="{{ c.sort_url }}" title="{% if c.col.comment %}{{ c.col.comment }} · {% endif %}Sort by {{ c.col.name }}">
+                <a class="sort-link" href="{{ c.sort_url }}" title="{{ c.col.type }}{% if c.col.comment %} · {{ c.col.comment }}{% endif %} · Sort by {{ c.col.name }}">
                   <span class="col-name">{{ c.col.name }}</span>{% if c.col.is_pk %} <abbr class="pk" title="Primary key">PK</abbr>{% endif %}
                   <span class="col-type">{{ c.col.type }}</span>
                   {% if c.aria_sort %}<span class="sort-arrow" aria-hidden="true">{% if c.aria_sort == "descending" %}↓{% else %}↑{% endif %}</span>{% endif %}
