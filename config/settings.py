@@ -233,6 +233,8 @@ STORAGES = {
         )
     },
 }
+# The installable-app manifest (static/tusk/manifest.webmanifest).
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 
 
 # --- Query limits -----------------------------------------------------------

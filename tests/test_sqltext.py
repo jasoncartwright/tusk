@@ -193,3 +193,16 @@ def test_lexer_survives_hostile_text():
     assert stmts  # no exception, offsets line up
     for s in stmts:
         assert hostile[s.start : s.end] == s.text
+
+
+@pytest.mark.parametrize(
+    ("schema", "table", "expected"),
+    [
+        ("public", "orders", 'FROM "public"."orders"'),
+        ('we"ird', "a b", 'FROM "we""ird"."a b"'),
+        ("s", "50%; DROP TABLE x; --", 'FROM "s"."50%; DROP TABLE x; --"'),
+    ],
+)
+def test_select_all_quotes_hostile_names(schema, table, expected):
+    text = sqltext.select_all(schema, table)
+    assert text.startswith("SELECT *\n") and expected in text and text.endswith("LIMIT 100;")

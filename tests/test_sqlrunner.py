@@ -82,6 +82,14 @@ async def test_editor_page(setup):
     assert 'class="mode-switch__item"' in page and 'aria-current="page">SQL editor' in page
 
 
+async def test_editor_opens_with_a_table_query(setup):
+    client, profile, _ = setup
+    page = (
+        await client.get(u("sqlrunner:editor", profile, schema="tusk_s", table='we"ird'))
+    ).content.decode()
+    assert "SELECT *\nFROM &quot;tusk_s&quot;.&quot;we&quot;&quot;ird&quot;\nLIMIT 100;" in page
+
+
 async def test_editor_requires_login(seeded, async_client, client, django_user_model):
     c, profile, _ = await _client(client, async_client, django_user_model, seeded)
     c.cookies.clear()

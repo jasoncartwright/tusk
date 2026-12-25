@@ -1,0 +1,11 @@
+{% extends "app.html" %}
+{% block title %}Not found · Tusk{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h1>Not found</h1>
+    <p class="notice notice--error" role="alert">There's nothing at this address. The link may be out of date.</p>
+    <div class="form__actions">
+      <a class="button button--primary" href="{% url 'connections:list' %}">All connections</a>
+    </div>
+  </section>
+{% endblock %}

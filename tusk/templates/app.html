@@ -3,6 +3,7 @@
 {% block body_class %}app{% endblock %}
 {% block body %}
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="busy-line" aria-hidden="true"></div>
   <header class="topbar"{% block connection_attrs %}{% endblock %}>
     <a class="brand" href="{% url 'core:home' %}" aria-label="Tusk home">
       <img src="{% static 'tusk/img/tusk-mark.svg' %}" alt="" width="20" height="20">
@@ -14,6 +15,7 @@
       <span class="user-button__name">{{ user.get_username }}</span>
     </button>
     <div id="user-menu" class="menu menu--user" popover>
+      <button type="button" class="menu__item" commandfor="shortcuts" command="show-modal">Keyboard shortcuts</button>
       <a class="menu__item" href="{% url 'accounts:password_change' %}">Change password</a>
       <form method="post" action="{% url 'accounts:logout' %}">
         {% csrf_token %}
@@ -44,9 +46,74 @@
         </div>
       {% endblock %}
     </nav>
+    <div class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="160" aria-valuemax="560" tabindex="0"></div>
     <main id="main" class="content" tabindex="-1">
       {% include "_messages.html" %}
       {% block content %}{% endblock %}
     </main>
   </div>
+  <dialog id="palette" class="dialog palette" aria-label="Go to" closedby="any"{% if target %} data-results-url="{% url 'browser:palette' profile.pk %}?db={{ target.db|urlencode }}"{% endif %}>
+    <div class="palette__search">
+      <label for="palette-q" class="visually-hidden">Go to a table, query, connection or command</label>
+      <input type="search" id="palette-q" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
+             placeholder="{% if target %}Go to a table, saved query or command{% else %}Go to a connection or command{% endif %}" autocomplete="off" spellcheck="false">
+      <kbd class="palette__esc">esc</kbd>
+    </div>
+    <ul id="palette-list" class="palette__list" role="listbox" aria-label="Results">
+      {% if target %}
+        <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}"><span class="palette__label">Browse {{ target.db }}</span><span class="palette__hint">Command</span></li>
+        <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}"><span class="palette__label">Open the SQL editor</span><span class="palette__hint">Command</span></li>
+      {% endif %}
+      <li role="option" class="palette__option" data-group="Commands" data-action="shortcuts"><span class="palette__label">Show keyboard shortcuts</span><span class="palette__hint">?</span></li>
+      <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'connections:list' %}"><span class="palette__label">All connections</span><span class="palette__hint">Command</span></li>
+      <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'connections:create' %}"><span class="palette__label">New connection</span><span class="palette__hint">Command</span></li>
+      {% for c in saved_connections %}
+        <li role="option" class="palette__option" data-group="Connections" data-href="{% url 'browser:home' c.pk %}"><span class="swatch" data-colour="{{ c.strip_colour }}" aria-hidden="true"></span><span class="palette__label">{{ c.name }}</span><span class="palette__hint">Connection</span></li>
+      {% endfor %}
+    </ul>
+    <p class="palette__empty muted" hidden>Nothing matches.</p>
+  </dialog>
+  <dialog id="shortcuts" class="dialog shortcuts" aria-labelledby="shortcuts-title" closedby="any">
+    <div class="dialog__body">
+      <div class="dialog__head">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <button type="button" class="icon-button" commandfor="shortcuts" command="close" aria-label="Close">×</button>
+      </div>
+      <div class="shortcuts__columns">
+        <section>
+          <h3>Everywhere</h3>
+          <dl class="shortcuts__list">
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>K</kbd></dt><dd>Go to a table, query or connection</dd></div>
+            <div><dt><kbd>?</kbd></dt><dd>Show these shortcuts</dd></div>
+            <div><dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Move through the sidebar; open and close schemas</dd></div>
+            <div><dt>Type a name</dt><dd>Jump to it in the sidebar</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>Table grid</h3>
+          <dl class="shortcuts__list">
+            <div><dt><kbd>Shift</kbd> + arrows</dt><dd>Extend the selection</dd></div>
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>A</kbd></dt><dd>Select all</dd></div>
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>C</kbd></dt><dd>Copy as tab-separated text</dd></div>
+            <div><dt><kbd data-alt>Alt</kbd> <kbd data-mod>Ctrl</kbd> <kbd>C</kbd></dt><dd>Copy with column names</dd></div>
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>V</kbd></dt><dd>Paste into cells (staged)</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>Show the row's details</dd></div>
+            <div><dt><kbd>Return</kbd> or <kbd>F2</kbd></dt><dd>Edit the cell</dd></div>
+            <div><dt><kbd>Delete</kbd></dt><dd>Set the selected cells to NULL</dd></div>
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>S</kbd></dt><dd>Review and save changes</dd></div>
+            <div><dt>Right-click</dt><dd>Copy, filter, sort and edit actions</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>SQL editor</h3>
+          <dl class="shortcuts__list">
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>Return</kbd></dt><dd>Run the selection or the statement at the cursor</dd></div>
+            <div><dt><kbd>Shift</kbd> <kbd data-mod>Ctrl</kbd> <kbd>Return</kbd></dt><dd>Run everything</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Cancel a running query</dd></div>
+            <div><dt><kbd data-mod>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save the query</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </dialog>
 {% endblock %}

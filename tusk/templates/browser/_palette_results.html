@@ -1,0 +1,14 @@
+{% for o in objects %}
+  <li role="option" class="palette__option" data-group="Tables and views" data-href="{% url 'browser:table' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ o.schema|urlencode }}&amp;table={{ o.name|urlencode }}">
+    <span class="kind kind--{{ o.kind }}" aria-hidden="true"></span>
+    <span class="palette__label"><span class="muted">{{ o.schema }}.</span>{{ o.name }}</span>
+    <span class="palette__hint">{{ o.kind_label }}</span>
+  </li>
+{% endfor %}
+{% for s in saved %}
+  <li role="option" class="palette__option" data-group="Saved queries" data-href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}&amp;saved={{ s.pk }}">
+    <span class="kind kind--q" aria-hidden="true"></span>
+    <span class="palette__label">{{ s.name }}</span>
+    <span class="palette__hint">Saved query</span>
+  </li>
+{% endfor %}

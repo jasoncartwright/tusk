@@ -16,6 +16,7 @@
   </div>
   {% if rel.comment %}<p class="table-comment">{{ rel.comment }}</p>{% endif %}
   {% include "browser/_grid.html" %}
+  <script src="{% static 'tusk/js/grid.js' %}" defer {% csp_nonce_attr %}></script>
   <p id="edit-status" class="edit-status" role="status"></p>
   {% if editable %}
     <form id="edit-bar" class="edit-bar" method="post" action="{{ edit_url }}" hx-post="{{ edit_url }}" hx-target="#edit-dialog" hx-swap="innerHTML" data-edit-form hidden>

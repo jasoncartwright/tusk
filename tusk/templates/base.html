@@ -10,6 +10,9 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"attributesToSettle":["class","width","height"]}'>
   <title>{% block title %}Tusk{% endblock %}</title>
   <link rel="icon" href="{% static 'tusk/img/tusk-mark.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'tusk/img/apple-touch-icon.png' %}">
+  <link rel="manifest" href="{% static 'tusk/manifest.webmanifest' %}">
+  <meta name="apple-mobile-web-app-title" content="Tusk">
   <link rel="stylesheet" href="{% static 'tusk/css/tusk.css' %}" {% csp_nonce_attr %}>
   <script src="{% static 'tusk/js/htmx.min.js' %}" defer {% csp_nonce_attr %}></script>
   <script src="{% static 'tusk/js/tusk.js' %}" defer {% csp_nonce_attr %}></script>

@@ -1,5 +1,5 @@
 {% load humanize_tusk %}
-<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-swap="outerHTML show:none"{% if editable %} data-editable data-columns="{{ edit_columns_json }}"{% endif %}>
+<div id="grid-region" class="grid-region" hx-boost="true" hx-target="#grid-region" hx-indicator="#grid-region" hx-swap="outerHTML show:none"{% if editable %} data-editable data-columns="{{ edit_columns_json }}"{% endif %}>
   {% if editable %}
     <span hidden hx-get="{{ refresh_url }}" hx-trigger="tusk:saved from:body, tusk:refresh from:body" hx-target="#grid-region" hx-swap="outerHTML show:none" hx-push-url="false"></span>
   {% endif %}
@@ -34,7 +34,7 @@
       <div class="field">
         <label for="raw-where">SQL condition</label>
         <div class="helptext" id="raw-where-hint">Runs in a read-only transaction and is combined with the filters using AND.</div>
-        <textarea name="where" id="raw-where" rows="2" aria-describedby="raw-where-hint" spellcheck="false" autocomplete="off">{{ query.where }}</textarea>
+        <textarea name="where" id="raw-where" rows="2" aria-describedby="raw-where-hint{% if query_error and query.where %} query-error{% endif %}"{% if query_error and query.where %} aria-invalid="true"{% endif %} spellcheck="false" autocomplete="off">{{ query.where }}</textarea>
       </div>
     </details>
     <div class="filter-bar__actions">
@@ -55,7 +55,7 @@
     </div>
   </form>
 
-  {% if query_error %}<p class="notice notice--error" role="alert">{{ query_error }}</p>{% endif %}
+  {% if query_error %}<p class="notice notice--error" role="alert" id="query-error">{{ query_error }}</p>{% endif %}
 
   <div class="grid-toolbar">
     <div class="grid-toolbar__actions" hx-boost="false">
@@ -98,7 +98,7 @@
 
   {% if deep_offset %}<p class="notice">Pages this deep are slow without a primary key sort. Sort by the primary key, or add a filter, to jump ahead faster.</p>{% endif %}
 
-  {% if page %}
+  {% if page or query_error %}
     <div class="grid-scroll" role="region" aria-label="Rows of {{ rel.name }}" tabindex="0">
       <table class="grid">
         <thead>
@@ -125,13 +125,13 @@
                 <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
                 {% firstof r.number r.index as n %}<td class="grid__ctl grid__rownum"><button type="button" class="rownum" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show details for row {{ n }}" aria-haspopup="dialog">{{ n }}</button></td>
                 {% for col, cell in r.cells %}
-                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
+                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% endif %}{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
                 {% endfor %}
               </tr>
             {% endfor %}
           </tbody>
         {% empty %}
-          <tbody><tr><td colspan="{{ columns|length|add:2 }}" class="grid__empty">No rows{% if query.is_filtered %} match these filters{% endif %}.</td></tr></tbody>
+          <tbody><tr><td colspan="{{ columns|length|add:2 }}" class="grid__empty">{% if query_error %}Fix the filter above to see rows.{% else %}No rows{% if query.is_filtered %} match these filters{% endif %}.{% endif %}</td></tr></tbody>
         {% endfor %}
       </table>
     </div>
@@ -139,13 +139,14 @@
 
   <div class="status-bar">
     <p class="status-bar__item status-bar__count" aria-live="polite">
-      <span id="row-count" hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>
+      {% if query_error %}<span id="row-count" class="muted">Filter error</span>{% else %}<span id="row-count" data-background hx-get="{{ count_url }}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">Counting rows…</span>{% endif %}
     </p>
     {% if page %}
       <p class="status-bar__item">
         {% if row_count %}{% if page.keyset %}{{ row_count }} on this page{% else %}Rows {{ start|add:1|thousands }} to {{ start|add:row_count|thousands }}{% endif %}{% else %}No rows{% endif %}
       </p>
     {% endif %}
+    <p class="status-bar__item" id="selection-status" role="status"></p>
     {% if profile.read_only %}<p class="status-bar__item">Read-only connection</p>{% endif %}
     {% if first_url or prev_url or next_url %}
       <nav class="pager" aria-label="Pages">

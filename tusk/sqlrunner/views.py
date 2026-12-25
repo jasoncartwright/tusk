@@ -187,6 +187,9 @@ async def editor(request, target: Target):
     elif history_id := _int(request.GET.get("history"), 0):
         entry = await QueryHistory.objects.filter(pk=history_id, owner=user).afirst()
         text = entry.sql if entry else ""
+    elif target.schema and target.table:
+        # "Open in SQL editor" from the sidebar's right-click menu.
+        text = sqltext.select_all(target.schema, target.table)
     return await _full_page(request, target, sql=text, saved=saved, from_server=bool(text))
 
 
