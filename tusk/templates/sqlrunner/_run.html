@@ -39,7 +39,7 @@
             <tr>
               <th scope="col" class="grid__ctl"><span class="visually-hidden">Row number</span></th>
               {% for c in res.columns %}
-                <th scope="col"{% if c.is_numeric %} class="num"{% endif %}><span class="col-head"><span class="col-name">{{ c.name }}</span>{% if c.type_name %}<span class="col-type">{{ c.display_type }}</span>{% endif %}</span></th>
+                <th scope="col"{% if c.is_numeric %} class="num"{% endif %}{% if c.type_name %} title="{{ c.display_type }}"{% endif %}><span class="col-head"><span class="col-name">{{ c.name }}</span>{% if c.type_name %}<span class="col-type">{{ c.display_type }}</span>{% endif %}</span></th>
               {% endfor %}
             </tr>
           </thead>
