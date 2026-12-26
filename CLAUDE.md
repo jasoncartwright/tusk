@@ -2,9 +2,8 @@
 
 Tusk is a self-hosted, single-user web client for PostgreSQL, built with
 Django. It borrows the everyday workflow of native clients (connect, browse,
-query, edit rows) with its own name and look. The plan, roadmap and spec
-answers live in the project's plan doc; this file holds the rules for working
-in the code.
+query, edit rows) with its own name and look. This file holds the rules for
+working in the code.
 
 ## Baseline target
 
@@ -72,6 +71,9 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   `tusk.core.fields.EncryptedTextField` and are write-only: never render them
   back into a form, template, log line or error message.
 - Logs never contain query text, row values or secrets.
+- A URL alone never runs SQL the user didn't write in Tusk: the raw WHERE text
+  only runs with the session's token (see `tusk/browser/params.py`). Parse
+  browse parameters with `_parse_to_run` in any view that runs them.
 - State changes use POST (or PATCH/DELETE via HTMX); CSRF is on, and
   `base.html` sends the token in `hx-headers`.
 - Read-only connection profiles are enforced by Postgres

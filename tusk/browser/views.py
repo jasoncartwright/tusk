@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
+import secrets
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
@@ -34,6 +35,10 @@ from . import params as qp
 
 SHOW_SYSTEM_KEY = "tusk_show_system"
 FILTERS_KEY = "tusk_table_filters"
+WHERE_TOKEN_KEY = "tusk_where_token"  # noqa: S105 (a session key, not a secret)
+HELD_WHERE = (
+    "This WHERE clause came from a link, so it hasn't run. Check it, then press Apply to run it."
+)
 MAX_REMEMBERED = 50
 ROW_GROUP = 50
 
@@ -278,6 +283,23 @@ async def _effective_params(request, target: Target):
     return params
 
 
+async def _where_token(request) -> str:
+    """The session's token for running raw WHERE clauses (see params.py)."""
+    token = await request.session.aget(WHERE_TOKEN_KEY, "")
+    if not token:
+        token = secrets.token_urlsafe(18)
+        await request.session.aset(WHERE_TOKEN_KEY, token)
+    return token
+
+
+async def _parse_to_run(request, data, rel) -> qp.Parsed:
+    """Parse parameters for a view that runs them straight away."""
+    parsed = qp.parse(data, rel, await _where_token(request))
+    if parsed.held:
+        raise BrowseError(HELD_WHERE)
+    return parsed
+
+
 async def _forget(request, target: Target) -> None:
     key = f"{target.profile.pk}|{target.db}|{target.schema}|{target.table}"
     remembered: dict = await request.session.aget(FILTERS_KEY, {})
@@ -326,13 +348,15 @@ async def table(request, target: Target):
     grid_only = bool(request.htmx and request.htmx.target == "grid-region")
     async with services.connection(target.profile, target.db) as conn:
         rel = await _relation(conn, target)
-        parsed = qp.parse(params, rel)
+        where_token = await _where_token(request)
+        parsed = qp.parse(params, rel, where_token)
         page = None
-        query_error = ""
+        query_error = HELD_WHERE if parsed.held else ""
         # A bad filter or WHERE clause shows as a message above the grid,
         # with the filter bar still there to fix it.
         try:
-            page = await browse.fetch_page(conn, rel, parsed.query)
+            if not parsed.held:
+                page = await browse.fetch_page(conn, rel, parsed.query)
         except psycopg.errors.QueryCanceled:
             query_error = "The query took too long and was cancelled."
         except psycopg.OperationalError:
@@ -346,13 +370,16 @@ async def table(request, target: Target):
             if grid_only
             else await sidebar_context(request, conn, target, open_schema=rel.schema)
         )
-    if query_error or parsed.errors:
+    if parsed.held:
+        pass  # someone else's link: leave the remembered filters alone
+    elif query_error or parsed.errors:
         # A broken filter is never remembered, so reopening the table from
         # the sidebar starts clean instead of showing the same error again.
         await _forget(request, target)
     else:
         await _remember(request, target, parsed)
     context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))
+    context["where_token"] = where_token
     context["query_error"] = " ".join([*parsed.errors, query_error]).strip()
     context.update(_edit_context(target, rel))
     # Reloads this page of the grid after a save, with the same filters.
@@ -473,7 +500,7 @@ async def row(request, target: Target):
         rel = await _relation(conn, target)
         key = request.GET.get("key", "")
         if rel.identity == "offset":
-            parsed = qp.parse(request.GET, rel)
+            parsed = await _parse_to_run(request, request.GET, rel)
             try:
                 position = int(request.GET.get("position", ""))
             except ValueError:
@@ -510,7 +537,7 @@ async def row(request, target: Target):
 async def count(request, target: Target):
     async with services.connection(target.profile, target.db) as conn:
         rel = await _relation(conn, target)
-        parsed = qp.parse(request.GET, rel)
+        parsed = await _parse_to_run(request, request.GET, rel)
         total, timed_out = None, False
         try:
             total = await browse.exact_count(
@@ -544,7 +571,7 @@ async def export(request, target: Target):
     keys = data.getlist("key") if request.method == "POST" else None
     async with services.connection(target.profile, target.db) as conn:
         rel = await _relation(conn, target)
-        parsed = qp.parse(data, rel)
+        parsed = await _parse_to_run(request, data, rel)
         if keys is not None:
             browse.selection_condition(rel, keys)
         # Run the filters once so a mistake is a readable error, not a
