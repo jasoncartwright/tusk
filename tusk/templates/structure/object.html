@@ -1,0 +1,16 @@
+{% extends "browser/base.html" %}
+{% block title %}{{ object.name }} · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ target.schema|urlencode }}">{{ target.schema }}</a></li>
+      <li><span aria-current="page">{{ object.name }}</span></li>
+    </ol>
+  </nav>
+  <div class="page-head page-head--table">
+    <h1>{{ object.name }}{% if object.arguments %}<span class="muted">({{ object.arguments }})</span>{% endif %}</h1>
+    <span class="badge">{{ object.kind_label }}</span>
+  </div>
+  {% include "structure/_ddl_text.html" %}
+{% endblock %}

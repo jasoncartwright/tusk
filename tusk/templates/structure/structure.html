@@ -1,0 +1,11 @@
+{% extends "browser/base.html" %}
+{% load static %}
+{% block title %}Structure of {{ rel.name }} · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  {% include "browser/_table_head.html" %}
+  {% include "structure/_structure.html" %}
+  {% if editable %}
+    <dialog id="structure-dialog" class="dialog structure-dialog" aria-labelledby="structure-dialog-title"{% if dialog %} open data-autoshow{% endif %}>{% if dialog %}{% include "structure/_dialog.html" %}{% endif %}</dialog>
+    <script src="{% static 'tusk/js/structure.js' %}" defer {% csp_nonce_attr %}></script>
+  {% endif %}
+{% endblock %}

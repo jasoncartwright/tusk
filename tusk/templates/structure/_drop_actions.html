@@ -1,0 +1,2 @@
+<button type="submit" class="button button--small" name="do" value="cascade {{ drop.index }}" aria-pressed="{{ drop.cascade|yesno:'true,false' }}" title="Also drop everything that depends on it">Cascade<span class="visually-hidden"> dropping {{ name }}</span></button>
+<button type="submit" class="button button--small" name="do" value="undo drop {{ drop.index }}">Undo<span class="visually-hidden"> dropping {{ name }}</span></button>
