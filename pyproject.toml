@@ -3,10 +3,12 @@ name = "tusk"
 version = "0.1.0"
 description = "A self-hosted, single-user web client for PostgreSQL."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=46",
-    "django>=6.1,<6.2",
+    "django>=6.1.4,<6.2",
     "django-htmx>=1.29",
     "psycopg[binary,pool]>=3.3",
     "uvicorn[standard]>=0.38",

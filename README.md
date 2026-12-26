@@ -1,123 +1,198 @@
 <p align="center"><img src="docs/tusk-logo.svg" alt="Tusk" width="232" height="64"></p>
 
-Tusk is a self-hosted, single-user web client for PostgreSQL. Save
-connections, browse schemas and tables, filter and edit rows, and run SQL
-with history, from a browser, on your own server.
+Tusk is a PostgreSQL client that runs in your browser, on your own server.
+Save connections, browse tables, edit rows and run SQL. It's built for one
+person and works with Postgres 14 to 18.
 
-> **Status: phase 4 (row editing).** Save connections (passwords encrypted
-> at rest, or asked for each time), browse databases, schemas and objects,
-> page through tables of any size with sorting, filters, a raw WHERE clause,
-> a row detail view and CSV, TSV, JSON or SQL INSERT export, and run SQL in
-> an editor with highlighting and autocomplete: run the statement under the
-> cursor or a selection, see several result sets, cancel, EXPLAIN, keep a
-> transaction open across runs, and come back to history and saved queries.
-> Edit, add and delete rows in the table grid, with the SQL shown before
-> anything is saved.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browse-dark.png">
+  <img src="docs/screenshots/browse-light.png" alt="The orders table in Tusk, filtered to shipped orders and sorted by total, with schemas and tables in the sidebar">
+</picture>
 
-### Editing rows
+## What it does
 
-- Double-click a cell, or move to it with the arrow keys and press Enter or
-  start typing. Enter keeps the value, Esc cancels, Tab moves on. Booleans
-  and enums get a picker, JSON a multi-line box, and nullable columns a
-  "Set NULL" button. The ⋯ button opens the whole row, with Edit row; Add
-  row and "Delete selected rows" sit in the toolbar.
-- Edits are staged (they survive paging and sorting) until you press
-  Review and save (Ctrl/⌘+S). The review shows the exact SQL; it runs in one
-  transaction, so one failure saves nothing.
-- Rows are found by primary key, and each UPDATE checks that the columns it
-  changes still hold the values you started from: if someone else changed
-  the row meanwhile, nothing is saved. Tables without a primary key, views
-  and read-only connections can't be edited here (use the SQL editor).
-  Production connections need the database name typed in to save.
+- **Browse** databases, schemas, tables, views, functions and more. Sort,
+  filter or type a `WHERE` clause, and export as CSV, TSV, JSON or SQL
+  `INSERT`s.
+- **Edit rows** in the grid like a spreadsheet, including copy and paste.
+  Changes wait until you review the exact SQL, then save in one transaction.
+- **Run SQL** with highlighting, autocomplete, several result sets, cancel,
+  `EXPLAIN`, transactions that stay open between runs, history and saved
+  queries.
+- **Avoid accidents.** Mark a connection read-only, or mark it as production
+  to type the database name before any write. `DROP`, `TRUNCATE`, and `DELETE`
+  or `UPDATE` without `WHERE` always ask first.
 
-### The query editor
+Press <kbd>?</kbd> in the app for keyboard shortcuts, or
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd> to jump to a table, query or
+connection.
 
-- **Run** executes the selection, or the statement under the cursor
-  (Ctrl/⌘+Enter; add Shift to run everything). Esc cancels a running query.
-- Auto-commit, as in psql. `BEGIN` opens a transaction on the editor's own
-  connection that stays open between runs, with Commit and Roll back buttons.
-  An open transaction left idle for `TUSK_EDITOR_IDLE_MINUTES` (10) is rolled
-  back, and Tusk tells you instead of running the next statement outside it.
-- Each result shows at most `TUSK_MAX_ROWS` (10,000) rows; Download streams
-  every row of a query as CSV, TSV or JSON from a read-only transaction.
-- Timeouts default to `TUSK_STATEMENT_TIMEOUT_SECONDS` (60) and can be raised
-  per run up to `TUSK_MAX_STATEMENT_TIMEOUT_SECONDS` (300).
-- `DROP`, `TRUNCATE`, and `DELETE` or `UPDATE` without `WHERE` ask first. On a
-  connection marked production, anything that can write needs the database
-  name typed in. Read-only connections are enforced by Postgres, including
-  against `SET TRANSACTION READ WRITE` and friends.
-- History keeps `TUSK_HISTORY_DAYS` (90; 0 turns it off) and at most
-  `TUSK_HISTORY_MAX_ENTRIES` (5,000) runs per connection, with passwords in
-  `CREATE/ALTER ROLE … PASSWORD` redacted. Saved queries are global, and can be
-  listed under the connection they were written for.
+## A quick tour
 
-## Run it
+### Edit rows like a spreadsheet, and see the SQL before it runs
 
-Tusk ships as one Docker image and keeps its own data in SQLite on a volume.
-It is meant to be reached over a VPN or Tailscale, never the open internet.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-dark.png">
+  <img src="docs/screenshots/edit-light.png" alt="The Review changes dialog, showing the three UPDATE statements that will run">
+</picture>
+
+### Run SQL, with history and saved queries alongside
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sql-dark.png">
+  <img src="docs/screenshots/sql-light.png" alt="The SQL editor with a query, its results below, and saved queries and history on the right">
+</picture>
+
+### See where a slow query spends its time
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/explain-dark.png">
+  <img src="docs/screenshots/explain-light.png" alt="An EXPLAIN ANALYZE plan drawn as a tree, with each step's share of the time">
+</picture>
+
+### Jump anywhere with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/palette-dark.png">
+  <img src="docs/screenshots/palette-light.png" alt="The command palette, listing tables, saved queries and commands that match “or”">
+</picture>
+
+### Select cells, then right-click to copy, filter or change them
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-dark.png">
+  <img src="docs/screenshots/menu-light.png" alt="A block of selected cells with a right-click menu for copying, setting to NULL and deleting">
+</picture>
+
+### Open one row to read it in full
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/row-dark.png">
+  <img src="docs/screenshots/row-light.png" alt="One book's details in a dialog, with every column on its own line and JSON laid out for reading">
+</picture>
+
+### Keep every server in one place, with production clearly marked
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/connections-dark.png">
+  <img src="docs/screenshots/connections-light.png" alt="The connections page with three saved servers, the production one marked in red">
+</picture>
+
+## Install
+
+You need Docker with Compose. Tusk is one container, and keeps its own data in
+SQLite on a volume.
 
 ```sh
+git clone https://github.com/jasoncartwright/tusk.git
+cd tusk
 cp .env.example .env
-docker compose run --rm tusk keys >> .env   # appends SECRET_KEY and FIELD_ENCRYPTION_KEY
-# edit .env: set TUSK_USERNAME, TUSK_PASSWORD and ALLOWED_HOSTS
-docker compose up -d --build
+docker compose build
+docker compose run --rm tusk keys >> .env
 ```
 
-Tusk listens on `127.0.0.1:8000`. Put HTTPS in front of it, for example with
-`tailscale serve --bg 8000`, then add the resulting host name to
-`ALLOWED_HOSTS` and its `https://` origin to `CSRF_TRUSTED_ORIGINS`. Cookies
-are HTTPS-only by default; for plain HTTP on localhost set `TUSK_HTTPS=0`.
+The last command adds two secret keys to `.env`. Now edit
+`.env` to set `TUSK_USERNAME` and `TUSK_PASSWORD` (at least 12 characters).
+Then start Tusk:
 
-On first start Tusk creates the user named in `TUSK_USERNAME`. After that,
-change the password in the app (user menu, top right) or with
+```sh
+docker compose up -d
+```
+
+Tusk listens on `127.0.0.1:8000` only, and expects HTTPS in front of it.
+
+- **To reach it from other devices,** use a VPN or Tailscale, never the open
+  internet. With Tailscale on the server, run `tailscale serve --bg 8000`. Then
+  add the host name to `ALLOWED_HOSTS` and its `https://` address to
+  `CSRF_TRUSTED_ORIGINS` in `.env`, and run `docker compose up -d` again.
+- **To try it on your own computer,** set `TUSK_HTTPS=0` and open
+  <http://localhost:8000>.
+
+`TUSK_USERNAME` and `TUSK_PASSWORD` only create the first user. Change the
+password later from the user menu, or with
 `docker compose exec tusk tusk-entrypoint manage changepassword <name>`.
 
-**Back up `FIELD_ENCRYPTION_KEY` separately from the data volume.** Saved
-database passwords can't be decrypted without it. To rotate it, put a new key
-first in `FIELD_ENCRYPTION_KEY` with the old one after a comma, restart, run
-`manage rotate_encryption_key`, then remove the old key.
+[`.env.example`](.env.example) lists every setting.
 
 ### Coolify, over Tailscale only
 
 [`compose.coolify.yaml`](compose.coolify.yaml) runs Tusk next to a Tailscale
-container that joins your tailnet as its own device and serves Tusk at
-`https://tusk.<tailnet>.ts.net`. Nothing is published on the host. In Coolify,
+container, so it joins your tailnet as its own device at
+`https://tusk.<tailnet>.ts.net` and publishes nothing on the host. In Coolify,
 add an application from this repo with the Docker Compose build pack and
-`/compose.coolify.yaml` as the compose file, leave every domain empty, and set
-the variables listed at the top of that file. Tailscale needs MagicDNS and
-HTTPS certificates turned on for the tailnet.
+`/compose.coolify.yaml` as the compose file. Leave every domain empty, and set
+the variables listed at the top of that file. Your tailnet needs MagicDNS and
+HTTPS certificates turned on.
 
-Every option is listed in [`.env.example`](.env.example).
+## Look after it
 
-## Security model
+**Back up `FIELD_ENCRYPTION_KEY` separately from the data volume.** Without it,
+saved database passwords can't be read.
 
-Tusk holds database passwords and runs SQL, so it's treated like an admin
-console: mandatory login with throttled failures, 30-minute idle and 12-hour
-absolute session limits, HTTPS-only `__Host-` cookies, a strict
-Content-Security-Policy with no inline script, `X-Frame-Options: DENY`,
-`no-store` on every signed-in page, and AES-256-GCM encryption at rest for
-secrets with the key kept outside the database. The container runs as a
-non-root user with a read-only root filesystem.
+**Update** with `git pull && docker compose up -d --build`. Database changes
+are applied when Tusk starts.
+
+**Change the encryption key** by putting a new key first in
+`FIELD_ENCRYPTION_KEY`, with the old one after a comma. Then run:
+
+```sh
+docker compose up -d
+docker compose exec tusk tusk-entrypoint manage rotate_encryption_key
+```
+
+Remove the old key from `.env` and run `docker compose up -d` once more.
+
+## Good to know
+
+- **Editing needs a primary key.** Tables without one, and views, can only be
+  changed from the SQL editor. If someone else changed a row after you loaded
+  it, nothing is saved and Tusk tells you which row.
+- **Read-only is a safety net, not a wall.** Postgres refuses ordinary writes,
+  but a superuser has ways around that. If a connection must never change
+  anything, use a Postgres role that can only read.
+- **Limits.** A query shows up to 10,000 rows (downloads have no limit) and
+  stops after 60 seconds. An open transaction left idle for 10 minutes is
+  rolled back. History keeps 90 days, with passwords in `CREATE ROLE` and
+  `ALTER ROLE` hidden. All of these can be changed in `.env`.
+- **Checking the server's certificate.** Choose "Verify CA and host name" as
+  the SSL mode. If your provider uses its own CA, paste its certificate under
+  "Root certificate".
+
+## Security
+
+Tusk has mandatory sign-in with a limit on failed attempts, and signs you out
+after 30 minutes idle or 12 hours in total. Saved database passwords are
+encrypted with AES-256-GCM, and the key is kept outside the database. A strict
+Content-Security-Policy blocks inline scripts, and the container runs as a
+non-root user on a read-only file system.
+
+[SECURITY.md](SECURITY.md) explains what Tusk does and doesn't protect against,
+and how to report a problem privately.
 
 ## Develop
 
-Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
+You need Python 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run python manage.py generate_keys        # copy FIELD_ENCRYPTION_KEY
-export DEBUG=1 TUSK_HTTPS=0 FIELD_ENCRYPTION_KEY=...
+export DEBUG=1 TUSK_HTTPS=0
+uv run python manage.py generate_keys        # copy the FIELD_ENCRYPTION_KEY value
+export FIELD_ENCRYPTION_KEY=...
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
 uv run uvicorn config.asgi:application --reload
 ```
 
-Tests:
-
 ```sh
-uv run pytest                 # unit tests; target-server tests are skipped
+uv run pytest                 # tests that need no Postgres server
 scripts/test-pg-matrix.sh     # everything, against Postgres 14 to 18 in Docker
 ```
 
-See [CLAUDE.md](CLAUDE.md) for code conventions, the Baseline target and the
-security rules that every change follows.
+[CLAUDE.md](CLAUDE.md) holds the code conventions and the security rules that
+every change follows.
+
+## Licence
+
+[MIT](LICENSE). The bundled [htmx](tusk/static/tusk/js/htmx.LICENSE) and
+[CodeMirror](tusk/static/tusk/vendor/codemirror.LICENSE) keep their own
+licences.

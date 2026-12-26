@@ -29,7 +29,8 @@ FROM python:3.13-slim AS runtime
 
 LABEL org.opencontainers.image.title="Tusk" \
       org.opencontainers.image.description="A self-hosted, single-user web client for PostgreSQL" \
-      org.opencontainers.image.source="https://github.com/jasoncartwright/tusk"
+      org.opencontainers.image.source="https://github.com/jasoncartwright/tusk" \
+      org.opencontainers.image.licenses="MIT"
 
 RUN groupadd --system --gid 10001 tusk \
     && useradd --system --uid 10001 --gid tusk --home-dir /app --no-create-home tusk \
