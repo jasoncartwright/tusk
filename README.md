@@ -6,7 +6,7 @@ person and works with Postgres 14 to 18.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browse-dark.png">
-  <img src="docs/screenshots/browse-light.png" alt="The orders table in Tusk, filtered to shipped orders and sorted by total, with schemas and tables in the sidebar">
+  <img src="docs/screenshots/browse-light.png" alt="The orders table in Tusk, filtered to shipped orders and sorted by total, with other tables and queries open in tabs">
 </picture>
 
 ## What it does
@@ -52,11 +52,18 @@ connection.
   <img src="docs/screenshots/structure-light.png" alt="The Structure tab with a renamed column and a new column highlighted, and the two ALTER TABLE statements waiting to be applied">
 </picture>
 
-### Run SQL, with history and saved queries alongside
+### Turn a CSV file into a table
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/import-dark.png">
+  <img src="docs/screenshots/import-light.png" alt="Importing suppliers.csv into a new table: suggested column types, a primary key, and the CREATE TABLE and COPY statements that will run">
+</picture>
+
+### Run SQL in tabs, and tidy it with Format
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sql-dark.png">
-  <img src="docs/screenshots/sql-light.png" alt="The SQL editor with a query, its results below, and saved queries and history on the right">
+  <img src="docs/screenshots/sql-light.png" alt="The SQL editor in its own tab, with a neatly formatted query, its results below, and saved queries and history on the right">
 </picture>
 
 ### See where a slow query spends its time
@@ -91,7 +98,14 @@ connection.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/connections-dark.png">
-  <img src="docs/screenshots/connections-light.png" alt="The connections page with three saved servers, the production one marked in red">
+  <img src="docs/screenshots/connections-light.png" alt="The connections page with three saved servers, the production one marked in red and one that connects through SSH">
+</picture>
+
+### Reach a private server through SSH
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ssh-dark.png">
+  <img src="docs/screenshots/ssh-light.png" alt="A connection that goes through an SSH server, with the server’s key fingerprint shown and a button to trust it">
 </picture>
 
 ## Install
