@@ -16,6 +16,9 @@ from . import services
 from .forms import ConnectionProfileForm, PasswordPromptForm
 from .models import ConnectionProfile
 
+# Errors in these stop a connection test; a missing name doesn't.
+FIELDS_TO_CONNECT = ("host", "port", "database", "username", "url", "ssl_root_cert")
+
 
 def connection_list(request):
     profiles = ConnectionProfile.objects.filter(owner=request.user)
@@ -70,7 +73,7 @@ async def connection_test(request, pk=None):
     # Validation touches the database (unique name), so run it in a thread.
     valid = await sync_to_async(form.is_valid)()
     if not valid:
-        fields = [f for f in ("host", "port", "database", "username", "url") if f in form.errors]
+        fields = [f for f in FIELDS_TO_CONNECT if f in form.errors]
         if fields:
             return TemplateResponse(
                 request,
