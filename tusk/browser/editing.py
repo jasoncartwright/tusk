@@ -27,6 +27,7 @@ from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_GET, require_POST
 
+from tusk.audit.services import Action, arecord
 from tusk.connections import services
 from tusk.core.pg import browse, edit
 from tusk.core.pg.edit import ChangeSet, EditError
@@ -236,6 +237,13 @@ async def save(request, target: Target):
             return _preview_response(request, target, context)
 
     summary = applied.summary
+    await arecord(
+        request,
+        Action.EDITED,
+        profile=target.profile,
+        database=target.db,
+        detail=f"{rel.schema}.{rel.name}: {summary}",
+    )
     if not request.htmx:
         messages.success(request, summary)
         return HttpResponseRedirect(target.url("browser:table"))

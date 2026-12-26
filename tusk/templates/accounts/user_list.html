@@ -1,0 +1,21 @@
+{% extends "app.html" %}
+{% block title %}Users · Tusk{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <h1>Users</h1>
+    <a class="button button--primary" href="{% url 'users:create' %}">Add user</a>
+  </div>
+  <table class="data-table">
+    <caption class="visually-hidden">People who can use this Tusk</caption>
+    <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Last signed in</th></tr></thead>
+    <tbody>
+      {% for person in users %}
+        <tr>
+          <th scope="row">{% if person == user %}{{ person.get_username }} <span class="muted">(you)</span>{% else %}<a href="{% url 'users:edit' person.pk %}">{{ person.get_username }}</a>{% endif %}</th>
+          <td>{% if person.is_superuser %}Administrator{% else %}Member{% endif %}{% if not person.is_active %} <span class="badge">Can't sign in</span>{% endif %}</td>
+          <td class="muted">{% if person.last_login %}<time datetime="{{ person.last_login|date:'c' }}">{{ person.last_login|date:"j M Y, H:i" }}</time>{% else %}Never{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

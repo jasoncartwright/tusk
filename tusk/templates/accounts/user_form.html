@@ -1,0 +1,45 @@
+{% extends "app.html" %}
+{% block title %}{% if person %}{{ person.get_username }}{% else %}Add user{% endif %} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h1>{% if person %}{{ person.get_username }}{% else %}Add user{% endif %}</h1>
+    <form method="post" class="form form--narrow" novalidate>
+      {% csrf_token %}
+      {% for field in form %}{% include "_field.html" %}{% endfor %}
+      {% if not person %}<p class="muted">Next, you'll get a link to send them, where they choose their password.</p>{% endif %}
+      <div class="form__actions">
+        <button type="submit" class="button button--primary">{% if person %}Save{% else %}Add user{% endif %}</button>
+        <a class="button button--quiet" href="{% url 'users:list' %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+  {% if person %}
+    {% if person.is_active %}
+      <section class="panel" aria-labelledby="link-title">
+        <h2 id="link-title">Forgotten password</h2>
+        <p>Make a link where they can choose a new password. Their current one works until they use it.</p>
+        <form method="post" action="{% url 'users:link' person.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="button">Make a sign-in link</button>
+        </form>
+      </section>
+    {% endif %}
+    <section class="panel" aria-labelledby="delete-title">
+      <h2 id="delete-title">Delete this user</h2>
+      <p>This can't be undone. To only stop them signing in, turn off “Can sign in” above.</p>
+      <button type="button" class="button button--danger" commandfor="delete-user" command="show-modal">Delete {{ person.get_username }}</button>
+      <dialog id="delete-user" class="dialog" aria-labelledby="delete-user-title" closedby="any">
+        <form method="post" action="{% url 'users:delete' person.pk %}" class="dialog__body">
+          {% csrf_token %}
+          <h2 id="delete-user-title">Delete {{ person.get_username }}?</h2>
+          <p>Their own connections, saved queries and history are deleted. The databases are not touched.</p>
+          {% if shared %}<p>They share {{ shared }} connection{{ shared|pluralize }} with others. {{ shared|pluralize:"It,They" }} will become yours, so nobody loses {{ shared|pluralize:"it,them" }}.</p>{% endif %}
+          <div class="form__actions">
+            <button type="submit" class="button button--danger">Delete user</button>
+            <button type="button" class="button" commandfor="delete-user" command="close">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+  {% endif %}
+{% endblock %}

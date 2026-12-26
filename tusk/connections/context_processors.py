@@ -1,11 +1,14 @@
-def connections(request):
-    """The signed-in user's saved connections, for the default sidebar.
+from django.utils.functional import SimpleLazyObject
 
-    A lazy queryset: it only hits the database on pages that list it.
+
+def connections(request):
+    """The connections the signed-in user can use, for the default sidebar.
+
+    Lazy: it only hits the database on pages that list them.
     """
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return {}
-    from .models import ConnectionProfile
+    from .access import usable
 
-    return {"saved_connections": ConnectionProfile.objects.filter(owner=user)}
+    return {"saved_connections": SimpleLazyObject(lambda: usable(user))}

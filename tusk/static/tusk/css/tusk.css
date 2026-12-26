@@ -507,7 +507,7 @@
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
     gap: var(--space-4);
   }
   .card {
@@ -557,6 +557,8 @@
   }
   .icon-button:hover { border-color: var(--border-control); color: var(--text); }
 
+  .panel + .panel { margin-block-start: var(--space-8); }
+  .panel > .button { justify-self: start; }
   .panel--wide { max-inline-size: 48rem; }
   .fieldset {
     display: grid;
@@ -802,6 +804,9 @@
   .data-table { border-collapse: collapse; inline-size: 100%; max-inline-size: 60rem; }
   .data-table :is(th, td) { padding: var(--space-1) var(--space-3); border-block-end: 1px solid var(--grid-line); text-align: start; }
   .data-table thead th { color: var(--text-muted); font-size: 0.75rem; border-block-end-color: var(--border); }
+  .log-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block: var(--space-4); }
+  .log-filter select { min-block-size: var(--control-height); padding-inline: var(--space-2); border: 1px solid var(--border-control); border-radius: var(--radius-small); background: var(--surface); }
+  .log-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .num { text-align: end; font-variant-numeric: tabular-nums; }
   .data-table .num { text-align: end; }
   .object-group { margin-block: var(--space-4); }

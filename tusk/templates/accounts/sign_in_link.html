@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Choose a password · Tusk{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+  <main class="auth-card">
+    <div class="auth-card__brand">
+      <img src="{% static 'tusk/img/tusk-mark.svg' %}" alt="" width="48" height="48">
+      <span class="brand__word brand__word--large">tusk</span>
+    </div>
+    {% if validlink %}
+      <h1 class="auth-card__title">Choose a password</h1>
+      <form method="post" class="form" novalidate>
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_username">Username</label>
+          <input type="text" id="id_username" value="{{ form.user.get_username }}" autocomplete="username" readonly>
+        </div>
+        {% include "_field.html" with field=form.new_password1 %}
+        {% include "_field.html" with field=form.new_password2 %}
+        <button type="submit" class="button button--primary button--block">Save password</button>
+      </form>
+    {% else %}
+      <h1 class="auth-card__title">This link no longer works</h1>
+      <p>It may have been used already, or be too old. Ask whoever sent it for a new one.</p>
+      <p><a href="{% url 'accounts:login' %}">Sign in</a></p>
+    {% endif %}
+  </main>
+{% endblock %}

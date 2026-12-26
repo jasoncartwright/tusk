@@ -1,0 +1,22 @@
+{% extends "app.html" %}
+{% block title %}Share {{ profile.name }} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel panel--wide">
+    <h1>Share “{{ profile.name }}”</h1>
+    <p>People you share with sign in to the database as <code>{{ profile.username }}</code>. They can't see the saved password or keys, or change the connection.</p>
+    {% if profile.read_only %}<p class="notice">This connection is read-only, so it's read-only for everyone.</p>{% endif %}
+    <form method="post" class="form form--narrow">
+      {% csrf_token %}
+      {% for field in form %}
+        {% include "_field.html" %}
+      {% empty %}
+        <p class="muted">There's nobody to share with yet.</p>
+      {% endfor %}
+      <p class="muted">Read-only stops ordinary writes, but a powerful database user has ways around it. To be sure, share a connection whose database user can only read.</p>
+      <div class="form__actions">
+        {% if form.people %}<button type="submit" class="button button--primary">Save sharing</button>{% endif %}
+        <a class="button button--quiet" href="{% url 'connections:list' %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

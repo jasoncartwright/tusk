@@ -1,7 +1,7 @@
 # Tusk
 
-Tusk is a self-hosted, single-user web client for PostgreSQL, built with
-Django. It borrows the everyday workflow of native clients (connect, browse,
+Tusk is a self-hosted web client for PostgreSQL, for one person or a small
+team, built with Django. It borrows the everyday workflow of native clients (connect, browse,
 query, edit rows) with its own name and look. This file holds the rules for
 working in the code.
 
@@ -51,6 +51,20 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
 
 - Every view requires login (`LoginRequiredMiddleware`). Mark the rare public
   view with `@login_not_required` and justify it in review.
+- **Who may use what.** Get a `ConnectionProfile` only from
+  `tusk/connections/access.py`: `aget_usable` to use one, `get_owned` to change
+  one or to send its saved secrets anywhere. Filter every other user-owned model
+  by `owner`. Anything else is a 404. In-memory state (pools, editor sessions,
+  tunnels, typed passwords, uploads) is keyed by the *user*, never just the
+  profile. `tests/test_sharing.py` tries every connection URL as a stranger.
+- When someone loses access, change the database first, then close what they have
+  open with `connections.services.close` or `close_user`.
+- Pages for administrators use `accounts.decorators.admin_required`. An
+  administrator is a Django superuser, and gets no access to others' connections.
+- Actions that change something, run SQL or take data out call
+  `tusk.audit.services.record` / `arecord`, without SQL, row values or secrets.
+- Tusk opens network connections only to what `core/pg/network.py` resolved, so
+  that `TUSK_ALLOWED_NETWORKS` holds.
 - **Database values are untrusted.** Never use `|safe` or `mark_safe` on table
   data, column names or comments. The strict CSP (`SECURE_CSP` in
   `config/settings.py`) allows no inline scripts, inline styles or eval: put
@@ -98,9 +112,13 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
 - `tusk/core/`: shared services. `crypto.py` (AES-GCM), `fields.py`,
   `middleware.py`, `checks.py`, and `pg/` (target-server connections; no views).
 - `tusk/accounts/`: login, logout, password change, session timeouts, login
-  throttling, `ensure_user` command.
+  throttling, `ensure_user` command. `user_views.py` has the Users pages: new
+  users and forgotten passwords get a one-time link (Django's reset tokens).
+- `tusk/audit/`: the activity log (`AuditEvent`) and its page.
 - `tusk/connections/`: saved connection profiles (`ConnectionProfile`), the
-  connection form with URL paste and test button, "ask every time" passwords.
+  connection form with URL paste and test button, "ask every time" passwords,
+  and sharing (`ConnectionShare`, `access.py`). A read-only share sets `read_only`
+  on the loaded profile, so everything that checks it applies.
 - `tusk/browser/`: async views for databases, schemas, the table grid, row
   detail, exact count, export and row editing (`editing.py`). Names travel in the query string
   (`?db=&schema=&table=`), never the path. `core/pg/catalog.py` does the
@@ -149,8 +167,7 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   request; nothing runs until Apply, which re-plans and must match the
   previewed digest. Only a table's owner can change it, and read-only profiles
   never can. Views, functions, types and sequences are shown, not edited.
-- Every user-owned model gets an `owner` foreign key, even though v1 has one
-  user.
+- Every user-owned model gets an `owner` foreign key.
 
 ## Commands
 

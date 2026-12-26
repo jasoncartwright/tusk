@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 
 import asyncssh
 
+from . import network
+
 logger = logging.getLogger(__name__)
 
 IDLE_SECONDS = 600
@@ -46,6 +48,10 @@ HOST_KEY_ALGORITHMS = (
 
 class TunnelError(Exception):
     """The tunnel couldn't be opened. The message is for the user."""
+
+
+class ServerUnreachable(TunnelError):
+    """Nothing answered at the SSH server's address."""
 
 
 class HostKeyUntrusted(TunnelError):
@@ -135,11 +141,28 @@ def _algorithms(trusted: str) -> list[str]:
 
 
 async def _connect(spec: TunnelSpec) -> asyncssh.SSHClientConnection:
+    try:
+        addresses = await network.resolve(spec.host)
+    except network.NetworkRefused as exc:
+        raise TunnelError(str(exc)) from None
+    if addresses is None:
+        return await _connect_to(spec.host, spec)
+    for address in addresses[:-1]:
+        try:
+            return await _connect_to(address, spec)
+        except ServerUnreachable:
+            continue
+    return await _connect_to(addresses[-1], spec)
+
+
+async def _connect_to(address: str, spec: TunnelSpec) -> asyncssh.SSHClientConnection:
+    """Sign in to the SSH server at ``address``: its host name, or one of the
+    addresses the network allow-list let through."""
     client = _Client(spec.host_key)
     keys = [asyncssh.import_private_key(spec.private_key)] if spec.private_key else None
     try:
         return await asyncssh.connect(
-            spec.host,
+            address,
             spec.port,
             username=spec.username,
             password=spec.password or None,
@@ -165,10 +188,10 @@ async def _connect(spec: TunnelSpec) -> asyncssh.SSHClientConnection:
     except asyncssh.Error as exc:
         raise TunnelError(f"The SSH connection failed: {exc.reason}") from None
     except TimeoutError:
-        raise TunnelError(f"The SSH server {spec.host} didn't answer in time.") from None
+        raise ServerUnreachable(f"The SSH server {spec.host} didn't answer in time.") from None
     except OSError as exc:
         reason = exc.strerror or str(exc)
-        raise TunnelError(f"Couldn't reach the SSH server {spec.host}: {reason}") from None
+        raise ServerUnreachable(f"Couldn't reach the SSH server {spec.host}: {reason}") from None
 
 
 async def _probe(conn: asyncssh.SSHClientConnection, spec: TunnelSpec) -> None:
@@ -283,15 +306,15 @@ class Tunnel:
 
 
 class TunnelManager:
-    """One tunnel per saved profile. Changing how a profile connects replaces
+    """One tunnel per user and saved profile. Changing how a profile connects replaces
     its tunnel."""
 
     def __init__(self, *, idle_seconds: float = IDLE_SECONDS):
         self.idle_seconds = idle_seconds
         self._items: dict[tuple[int, int], Tunnel] = {}
 
-    async def open(self, owner_id: int, profile_id: int, spec: TunnelSpec) -> int:
-        key = (owner_id, profile_id)
+    async def open(self, user_id: int, profile_id: int, spec: TunnelSpec) -> int:
+        key = (user_id, profile_id)
         tunnel = self._items.get(key)
         loop = asyncio.get_running_loop()
         if tunnel is not None and tunnel.loop is not loop:
@@ -305,10 +328,14 @@ class TunnelManager:
                 await old.close()
         return await tunnel.open()
 
-    async def close_profile(self, owner_id: int, profile_id: int) -> None:
-        tunnel = self._items.pop((owner_id, profile_id), None)
-        if tunnel is not None and tunnel.loop is asyncio.get_running_loop():
-            await tunnel.close()
+    async def close_where(self, user_id: int | None, profile_id: int | None = None) -> None:
+        """Close one user's tunnels, or everybody's if ``user_id`` is None."""
+        for key in list(self._items):
+            if user_id not in (None, key[0]) or profile_id not in (None, key[1]):
+                continue
+            tunnel = self._items.pop(key, None)
+            if tunnel is not None and tunnel.loop is asyncio.get_running_loop():
+                await tunnel.close()
 
 
 @asynccontextmanager

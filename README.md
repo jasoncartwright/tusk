@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/tusk-logo.svg" alt="Tusk" width="232" height="64"></p>
 
 Tusk is a PostgreSQL client that runs in your browser, on your own server.
-Save connections, browse tables, edit rows and run SQL. It's built for one
-person and works with Postgres 14 to 18.
+Save connections, browse tables, edit rows and run SQL. Use it alone or with a
+small team. It works with Postgres 14 to 18.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browse-dark.png">
@@ -31,6 +31,9 @@ person and works with Postgres 14 to 18.
 - **Avoid accidents.** Mark a connection read-only, or mark it as production
   to type the database name before any write. `DROP`, `TRUNCATE`, and `DELETE`
   or `UPDATE` without `WHERE` always ask first.
+
+- **Share with a team.** Add users, and share a connection read-only or read and
+  write without giving away its password. An activity log shows who did what.
 
 Press <kbd>?</kbd> in the app for keyboard shortcuts, or
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>K</kbd> to jump to a table, query or
@@ -108,6 +111,20 @@ connection.
   <img src="docs/screenshots/ssh-light.png" alt="A connection that goes through an SSH server, with the server’s key fingerprint shown and a button to trust it">
 </picture>
 
+### Share a connection, not its password
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/share-dark.png">
+  <img src="docs/screenshots/share-light.png" alt="Sharing a connection: one person can read and write, another can only read, and a third has no access">
+</picture>
+
+### See who did what
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.png">
+  <img src="docs/screenshots/activity-light.png" alt="The activity log, listing sign-ins, sharing changes, edits, downloads and the kinds of SQL that ran">
+</picture>
+
 ## Install
 
 You need Docker with Compose. Tusk is one container, and keeps its own data in
@@ -138,7 +155,8 @@ Tusk listens on `127.0.0.1:8000` only, and expects HTTPS in front of it.
 - **To try it on your own computer,** set `TUSK_HTTPS=0` and open
   <http://localhost:8000>.
 
-`TUSK_USERNAME` and `TUSK_PASSWORD` only create the first user. Change the
+`TUSK_USERNAME` and `TUSK_PASSWORD` only create the first user, who is an
+administrator. Change the
 password later from the user menu, or with
 `docker compose exec tusk tusk-entrypoint manage changepassword <name>`.
 
@@ -153,6 +171,32 @@ add an application from this repo with the Docker Compose build pack and
 `/compose.coolify.yaml` as the compose file. Leave every domain empty, and set
 the variables listed at the top of that file. Your tailnet needs MagicDNS and
 HTTPS certificates turned on.
+
+## Use it with other people
+
+If you're the only user you can skip this: nothing about sharing shows up until
+there's someone to share with.
+
+- **Add people** under Users in the user menu. You get a link to send them,
+  which works once, and they choose their own password. A new link also helps
+  someone who forgot theirs.
+- **There are two roles.** Members use their own connections and the ones shared
+  with them. Administrators also manage users and read the activity log, which
+  names everyone's connections, but can't open or change them.
+- **Share a connection** from the connections page, with each person read-only or
+  read and write. They never see its password or keys, and only you can change
+  it. They sign in to the database as the same database user as you.
+- **Everything else stays private:** tabs, drafts, saved queries, history and open
+  transactions. A connection that asks for its password asks each person.
+- **When someone leaves,** turn off "Can sign in", or delete them. Connections
+  they shared then become yours, and nobody loses them.
+- **The activity log** lists sign-ins, changes to users and connections, and what
+  was run, edited, imported or downloaded. It names the kinds of statement, never
+  the SQL or any rows. Looking at tables isn't logged. Entries are kept for a
+  year; `TUSK_AUDIT_DAYS` changes that.
+- **Limit where connections can go** with `TUSK_ALLOWED_NETWORKS` in `.env`, for
+  example `10.0.0.0/8`. Otherwise anyone who can sign in can use Tusk to reach
+  whatever its server can.
 
 ## Look after it
 

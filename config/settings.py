@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
-from tusk.core.env import env, env_bool, env_int, env_list
+from tusk.core.env import env, env_bool, env_int, env_list, env_networks
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(env("TUSK_DATA_DIR", str(BASE_DIR / "data")))
@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django_htmx",
     "tusk.core",
+    "tusk.audit",
     "tusk.accounts",
     "tusk.connections",
     "tusk.browser",
@@ -169,6 +170,9 @@ CSRF_COOKIE_NAME = "tusk_csrftoken"
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Strict"
 
+# How long a sign-in link from the Users page works.
+PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600
+
 # Failed-login limits, per username and per client address.
 TUSK_LOGIN_MAX_FAILURES = env_int("TUSK_LOGIN_MAX_FAILURES", 5)
 TUSK_LOGIN_LOCKOUT_SECONDS = env_int("TUSK_LOGIN_LOCKOUT_MINUTES", 15) * 60
@@ -253,7 +257,7 @@ TUSK_MAX_STATEMENT_TIMEOUT_MS = max(
 TUSK_EDITOR_IDLE_SECONDS = env_int("TUSK_EDITOR_IDLE_MINUTES", 10) * 60
 # Query history: kept this many days (0 turns history off), and at most this
 # many runs per connection.
-TUSK_HISTORY_DAYS = env_int("TUSK_HISTORY_DAYS", 90)
+TUSK_HISTORY_DAYS = env_int("TUSK_HISTORY_DAYS", 90, minimum=0)
 TUSK_HISTORY_MAX_ENTRIES = env_int("TUSK_HISTORY_MAX_ENTRIES", 5000)
 # The largest CSV file that can be imported.
 TUSK_IMPORT_MAX_MB = env_int("TUSK_IMPORT_MAX_MB", 200)
@@ -262,6 +266,15 @@ TUSK_PAGE_SIZE = env_int("TUSK_PAGE_SIZE", 200)
 # The table browser counts matching rows after each page loads; a count
 # that takes longer than this gives up and shows the planner's estimate.
 TUSK_COUNT_TIMEOUT_MS = env_int("TUSK_COUNT_TIMEOUT_SECONDS", 15) * 1000
+
+
+# --- Network and activity log ------------------------------------------------
+
+# Where saved connections may lead: the database server, or the SSH server in
+# front of it. Empty allows any address. See tusk/core/pg/network.py.
+TUSK_ALLOWED_NETWORKS = env_networks("TUSK_ALLOWED_NETWORKS")
+# The activity log keeps entries this many days (0 turns it off).
+TUSK_AUDIT_DAYS = env_int("TUSK_AUDIT_DAYS", 365, minimum=0)
 
 
 # --- Internationalisation --------------------------------------------------

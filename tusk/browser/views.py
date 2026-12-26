@@ -18,18 +18,20 @@ from urllib.parse import urlencode
 import psycopg
 from django.conf import settings
 from django.http import HttpResponseBadRequest, QueryDict, StreamingHttpResponse
-from django.shortcuts import aget_object_or_404, redirect
+from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
-from tusk.connections import services
+from tusk.audit.services import Action, arecord
+from tusk.connections import access, services
 from tusk.connections.models import ConnectionProfile
 from tusk.connections.views import host_key_url, mark_used
 from tusk.core.pg import browse, catalog
 from tusk.core.pg.browse import OPERATORS, BrowseError
+from tusk.core.pg.network import NetworkRefused
 from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError
 
 from . import links
@@ -82,13 +84,14 @@ def target_view(view):
     @functools.wraps(view)
     async def wrapper(request, pk, *args, **kwargs):
         user = await request.auser()
-        profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+        profile = await access.aget_usable(user, pk)
         target = Target(
             profile=profile,
             db=request.GET.get("db") or profile.database,
             schema=request.GET.get("schema", ""),
             table=request.GET.get("table", ""),
         )
+        was_open = services.is_open(profile, target.db)
         try:
             response = await view(request, target, *args, **kwargs)
         except services.PasswordRequired:
@@ -96,7 +99,7 @@ def target_view(view):
             return _detour(request, f"{unlock}?{urlencode({'next': _here(request)})}")
         except HostKeyUntrusted:
             return _detour(request, host_key_url(profile, _here(request)))
-        except TunnelError as exc:
+        except (TunnelError, NetworkRefused) as exc:
             return _error(request, target, str(exc), status=502)
         except psycopg.OperationalError as exc:
             return _error(request, target, services.error_message(exc), status=502)
@@ -111,6 +114,8 @@ def target_view(view):
         except BrowseError as exc:
             return _error(request, target, str(exc), status=400)
         await mark_used(profile)
+        if not was_open and services.is_open(profile, target.db):
+            await arecord(request, Action.OPENED, profile=profile, database=target.db)
         return response
 
     return wrapper
@@ -656,6 +661,14 @@ async def export(request, target: Target):
         await browse.fetch_page(conn, rel, probe)
 
     profile, db, query = target.profile, target.db, parsed.query
+    chosen = "" if keys is None else f", {len(keys)} selected"
+    await arecord(
+        request,
+        Action.EXPORTED,
+        profile=profile,
+        database=db,
+        detail=f"{rel.schema}.{rel.name} as {fmt.upper()}{chosen}",
+    )
 
     async def stream():
         async with services.connection(profile, db) as conn:

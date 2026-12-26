@@ -6,6 +6,7 @@
     <p class="muted"><code>{{ profile.ssh_username }}@{{ profile.ssh_host }}:{{ profile.ssh_port }}</code></p>
     {% if untrusted %}
       {% include "connections/_host_key.html" %}
+      {% if profile.is_mine %}
       <form method="post" class="form">
         {% csrf_token %}
         <input type="hidden" name="host_key" value="{{ untrusted.host_key }}">
@@ -15,11 +16,15 @@
           <a class="button" href="{% url 'connections:list' %}">Cancel</a>
         </div>
       </form>
+      {% else %}
+      <p>Only {{ profile.owner.get_username }}, who shares this connection, can trust the key.</p>
+      <div class="form__actions"><a class="button" href="{% url 'connections:list' %}">Back to connections</a></div>
+      {% endif %}
     {% else %}
       <p class="notice notice--error" role="alert">{{ error }}</p>
       <div class="form__actions">
         <a class="button button--primary" href="{{ request.get_full_path }}">Try again</a>
-        <a class="button" href="{% url 'connections:edit' profile.pk %}">Edit connection</a>
+        {% if profile.is_mine %}<a class="button" href="{% url 'connections:edit' profile.pk %}">Edit connection</a>{% endif %}
       </div>
     {% endif %}
   </section>

@@ -49,7 +49,7 @@ class SessionBusy(Exception):
 
 @dataclass(frozen=True)
 class EditorKey:
-    owner_id: int
+    user_id: int
     token: str  # random, kept in the user's Django session
 
 
@@ -145,7 +145,7 @@ class EditorSession:
 class EditorSessions:
     def __init__(self, *, idle_seconds: int = IDLE_SECONDS, max_sessions: int = MAX_SESSIONS):
         self.idle_seconds = idle_seconds
-        self.max_sessions = max_sessions
+        self.max_sessions = max_sessions  # per user
         self._items: dict[EditorKey, EditorSession] = {}
 
     def options(self, base: SessionOptions) -> SessionOptions:
@@ -182,7 +182,7 @@ class EditorSessions:
                 self._items[key] = fresh
                 session = fresh
         if session is None:
-            await self._make_room()
+            await self._make_room(key.user_id)
             session = EditorSession(key, profile_id, version, dbname, loop)
             self._items[key] = session
         session.last_used = time.monotonic()
@@ -201,9 +201,12 @@ class EditorSessions:
             if session.conn is not None and not session.running and session.last_used < cutoff:
                 await session.expire()
 
-    async def _make_room(self) -> None:
-        while len(self._items) >= self.max_sessions:
-            idle = [s for s in self._items.values() if not s.running]
+    async def _make_room(self, user_id: int) -> None:
+        while (
+            len(mine := [s for s in self._items.values() if s.key.user_id == user_id])
+            >= self.max_sessions
+        ):
+            idle = [s for s in mine if not s.running]
             if not idle:
                 return
             oldest = min(idle, key=lambda s: s.last_used)
@@ -220,10 +223,11 @@ class EditorSessions:
         if session.loop is asyncio.get_running_loop():
             await session._close()
 
-    async def close_where(self, owner_id: int, profile_id: int | None = None) -> None:
+    async def close_where(self, user_id: int | None, profile_id: int | None = None) -> None:
+        """Close one user's sessions, or everybody's if ``user_id`` is None."""
         loop = asyncio.get_running_loop()
         for session in list(self._items.values()):
-            if session.key.owner_id != owner_id:
+            if user_id is not None and session.key.user_id != user_id:
                 continue
             if profile_id is not None and session.profile_id != profile_id:
                 continue
@@ -231,12 +235,12 @@ class EditorSessions:
                 await session.cancel()
             if session.loop is loop:
                 await session._close()
-            del self._items[session.key]
+            self._items.pop(session.key, None)
 
-    def drop_owner_soon(self, owner_id: int) -> None:
-        """Close an owner's sessions from synchronous code (sign-out)."""
+    def drop_user_soon(self, user_id: int) -> None:
+        """Close a user's sessions from synchronous code (sign-out)."""
         for session in list(self._items.values()):
-            if session.key.owner_id != owner_id:
+            if session.key.user_id != user_id:
                 continue
             del self._items[session.key]
             conn = session.conn

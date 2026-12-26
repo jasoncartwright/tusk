@@ -34,6 +34,7 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST
 
+from tusk.audit.services import Action, arecord, describe_statements
 from tusk.browser.views import Target, sidebar_context, target_view
 from tusk.connections import services
 from tusk.connections.models import ConnectionProfile
@@ -288,7 +289,7 @@ class Outcome:
 
 
 async def _execute(
-    user, target: Target, key: EditorKey, statements, mode: str, timeout_ms: int, text: str
+    request, user, target: Target, key: EditorKey, statements, mode: str, timeout_ms: int, text: str
 ) -> Outcome:
     profile = target.profile
     out = Outcome(mode=mode)
@@ -351,7 +352,23 @@ async def _execute(
             session.finish()
     if out.run is not None:
         await _record(user, target, text, out.run)
+    await _log(request, target, out)
     return out
+
+
+async def _log(request, target: Target, out: Outcome) -> None:
+    """Note in the activity log what ran: the kinds of statement, not the SQL."""
+    if out.run is not None and out.run.results:
+        detail = describe_statements(r.statement.keyword for r in out.run.results)
+        if out.run.error is not None:
+            detail += " (cancelled)" if out.run.error.cancelled else " (failed)"
+    elif out.plan is not None and out.mode == "analyze":
+        detail = f"EXPLAIN ANALYZE, {describe_statements([out.statement.keyword])}"
+    else:
+        return
+    await arecord(
+        request, Action.RAN_SQL, profile=target.profile, database=target.db, detail=detail
+    )
 
 
 async def _record(user, target: Target, text: str, result: runner.RunResult) -> None:
@@ -426,7 +443,9 @@ async def run(request, target: Target):
             return await _respond(request, target, text, context)
 
     key = await _editor_key(request, target)
-    task = asyncio.ensure_future(_execute(user, target, key, statements, mode, timeout_ms, text))
+    task = asyncio.ensure_future(
+        _execute(request, user, target, key, statements, mode, timeout_ms, text)
+    )
     outcome = await asyncio.shield(task)
     context["outcome"] = outcome
     response = await _respond(request, target, text, context)
@@ -488,6 +507,14 @@ async def export(request, target: Target):
         await stream.aclose()
         message = services.error_message(exc) if isinstance(exc, psycopg.Error) else str(exc)
         return HttpResponseBadRequest(f"Couldn't download the result: {message}")
+
+    await arecord(
+        request,
+        Action.EXPORTED,
+        profile=profile,
+        database=db,
+        detail=f"Query result as {fmt.upper()}",
+    )
 
     async def body():
         yield first

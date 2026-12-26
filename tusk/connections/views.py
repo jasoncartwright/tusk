@@ -1,9 +1,9 @@
 from urllib.parse import urlencode
 
-from asgiref.sync import sync_to_async
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib import messages
-from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
-from django.shortcuts import aget_object_or_404, get_object_or_404, redirect, render
+from django.http import Http404, HttpResponseBadRequest, HttpResponseNotAllowed
+from django.shortcuts import redirect, render
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -11,12 +11,19 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
+from tusk.audit.services import Action, arecord, record
 from tusk.core.pg.pool import pools, vault
-from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError, clean_host_key, temporary
+from tusk.core.pg.tunnel import (
+    HostKeyUntrusted,
+    TunnelError,
+    clean_host_key,
+    fingerprint,
+    temporary,
+)
 
-from . import services
-from .forms import ConnectionProfileForm, PasswordPromptForm
-from .models import ConnectionProfile
+from . import access, services
+from .forms import ConnectionProfileForm, PasswordPromptForm, ShareForm
+from .models import ConnectionProfile, ConnectionShare
 
 # Errors in these stop a connection test; a missing name doesn't.
 FIELDS_TO_CONNECT = (
@@ -47,8 +54,11 @@ SECRETS = (
 
 
 def connection_list(request):
-    profiles = ConnectionProfile.objects.filter(owner=request.user)
-    return render(request, "connections/list.html", {"profiles": profiles})
+    context = {
+        "profiles": access.usable(request.user),
+        "can_share": access.has_colleagues(request.user),
+    }
+    return render(request, "connections/list.html", context)
 
 
 @sensitive_post_parameters(*SECRETS)
@@ -56,6 +66,7 @@ def connection_create(request):
     form = ConnectionProfileForm(request.POST or None, owner=request.user)
     if request.method == "POST" and form.is_valid():
         profile = form.save()
+        record(request, Action.CONNECTION_ADDED, profile=profile, detail=profile.address)
         messages.success(request, f"Saved “{profile.name}”.")
         return redirect("browser:home", profile.pk)
     return render(request, "connections/form.html", {"form": form, "profile": None})
@@ -63,12 +74,14 @@ def connection_create(request):
 
 @sensitive_post_parameters(*SECRETS)
 def connection_edit(request, pk):
-    profile = get_object_or_404(ConnectionProfile, pk=pk, owner=request.user)
+    profile = access.get_owned(request.user, pk)
     form = ConnectionProfileForm(request.POST or None, instance=profile, owner=request.user)
     if request.method == "POST" and form.is_valid():
         profile = form.save()
         # The saved version changed, so the next request opens a fresh pool.
-        vault.forget(request.user.pk, profile.pk)
+        # Nobody's typed password may go to what could be another server.
+        vault.forget(None, profile.pk)
+        record(request, Action.CONNECTION_CHANGED, profile=profile, detail=profile.address)
         messages.success(request, f"Saved “{profile.name}”.")
         return redirect("connections:list")
     return render(request, "connections/form.html", {"form": form, "profile": profile})
@@ -77,10 +90,12 @@ def connection_edit(request, pk):
 @require_POST
 async def connection_delete(request, pk):
     user = await request.auser()
-    profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+    profile = await access.aget_owned(user, pk)
     name = profile.name
-    await services.disconnect(profile)
+    # Deleted first, so nobody can open it again while theirs is closing.
     await profile.adelete()
+    await services.close(None, pk)
+    await arecord(request, Action.CONNECTION_DELETED, profile=profile)
     messages.success(request, f"Deleted “{name}”.")
     return redirect("connections:list")
 
@@ -92,7 +107,9 @@ async def connection_test(request, pk=None):
     user = await request.auser()
     instance = None
     if pk is not None:
-        instance = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+        # Only the owner: the form's address may differ from the saved one,
+        # and this sends it the saved password.
+        instance = await access.aget_owned(user, pk)
     data = request.POST.copy()
     # The button under an SSH fingerprint: test again, trusting that key.
     if trusted := data.get("trust_host_key", ""):
@@ -144,16 +161,24 @@ async def connection_host_key(request, pk):
     with the server's again on the next connection.
     """
     user = await request.auser()
-    profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+    profile = await access.aget_usable(user, pk)
     next_url = _next_url(request, profile)
     if not profile.use_ssh:
         return redirect(next_url)
     if request.method == "POST":
+        if not profile.is_mine:
+            raise Http404
         try:
             profile.ssh_host_key = clean_host_key(request.POST.get("host_key", ""))
         except ValueError:
             return HttpResponseBadRequest("That isn't an SSH public key.")
         await profile.asave(update_fields=["ssh_host_key", "updated_at"])
+        await arecord(
+            request,
+            Action.HOST_KEY_TRUSTED,
+            profile=profile,
+            detail=f"{profile.ssh_host}, {fingerprint(profile.ssh_host_key)}",
+        )
         return redirect(next_url)
     untrusted, error = None, ""
     try:
@@ -174,7 +199,7 @@ async def connection_host_key(request, pk):
 async def connection_unlock(request, pk):
     """Ask for the password of an "ask every time" profile."""
     user = await request.auser()
-    profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+    profile = await access.aget_usable(user, pk)
     next_url = _next_url(request, profile)
     if not profile.ask_password:
         return redirect(next_url)
@@ -203,10 +228,30 @@ async def connection_unlock(request, pk):
 @require_POST
 async def connection_disconnect(request, pk):
     user = await request.auser()
-    profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+    profile = await access.aget_usable(user, pk)
     await services.disconnect(profile)
     messages.info(request, f"Disconnected from “{profile.name}”.")
     return redirect("connections:list")
+
+
+def connection_share(request, pk):
+    """Choose who else may use a connection."""
+    profile = access.get_owned(request.user, pk)
+    form = ShareForm(request.POST or None, profile=profile)
+    if request.method == "POST" and form.is_valid():
+        changed = access.set_shares(profile, form.wanted())
+        for person in form.people:
+            if person.pk not in changed:
+                continue
+            level = changed[person.pk]
+            # What they have open was opened under the old rules.
+            async_to_sync(services.close)(person.pk, profile.pk)
+            how = ConnectionShare.Access(level).label.lower() if level else "no access"
+            detail = f"{person.get_username()}: {how}"
+            record(request, Action.CONNECTION_SHARED, profile=profile, detail=detail)
+        messages.success(request, f"Sharing saved for “{profile.name}”.")
+        return redirect("connections:list")
+    return render(request, "connections/share.html", {"form": form, "profile": profile})
 
 
 async def mark_used(profile: ConnectionProfile) -> None:

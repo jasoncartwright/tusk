@@ -16,26 +16,34 @@
               {% if p.read_only %}<span class="badge">Read-only</span>{% endif %}
               {% if p.use_ssh %}<span class="badge" title="Through {{ p.ssh_host }}">SSH</span>{% endif %}
               {% if p.ask_password %}<span class="badge">Asks for password</span>{% endif %}
+              {% if not p.is_mine %}<span class="badge">Shared by {{ p.owner.get_username }}</span>
+              {% elif p.share_count %}<span class="badge">Shared with {{ p.share_count }}</span>{% endif %}
             </div>
           </div>
           <p class="card__address"><code>{{ p.address }}</code></p>
           {% if p.notes %}<p class="card__notes">{{ p.notes|truncatechars:160 }}</p>{% endif %}
           <div class="card__actions">
             <a class="button button--primary" href="{% url 'browser:home' p.pk %}">Connect<span class="visually-hidden"> to {{ p.name }}</span></a>
+            {% if p.is_mine %}
             <a class="button" href="{% url 'connections:edit' p.pk %}">Edit<span class="visually-hidden"> {{ p.name }}</span></a>
+            {% if can_share or p.share_count %}<a class="button" href="{% url 'connections:share' p.pk %}">Share<span class="visually-hidden"> {{ p.name }}</span></a>{% endif %}
             <button type="button" class="button button--quiet" commandfor="delete-{{ p.pk }}" command="show-modal">Delete<span class="visually-hidden"> {{ p.name }}</span></button>
+            {% endif %}
           </div>
+          {% if p.is_mine %}
           <dialog id="delete-{{ p.pk }}" class="dialog" aria-labelledby="delete-{{ p.pk }}-title" closedby="any">
             <form method="post" action="{% url 'connections:delete' p.pk %}" class="dialog__body">
               {% csrf_token %}
               <h2 id="delete-{{ p.pk }}-title">Delete “{{ p.name }}”?</h2>
               <p>This removes the saved connection and its password from Tusk. The database itself is not touched.</p>
+              {% if p.share_count %}<p>It is shared with {{ p.share_count }} other {{ p.share_count|pluralize:"person,people" }}, who will lose it too.</p>{% endif %}
               <div class="form__actions">
                 <button type="submit" class="button button--danger">Delete connection</button>
                 <button type="button" class="button" commandfor="delete-{{ p.pk }}" command="close">Cancel</button>
               </div>
             </form>
           </dialog>
+          {% endif %}
         </li>
       {% endfor %}
     </ul>
