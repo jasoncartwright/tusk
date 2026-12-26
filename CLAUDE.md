@@ -94,6 +94,9 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   (`?db=&schema=&table=`), never the path. `core/pg/catalog.py` does the
   introspection, `core/pg/browse.py` the paging, filters and export, and
   `core/pg/pool.py` keeps one small pool per profile and database.
+  `links.py` builds foreign key links: plain filter URLs plus a `from` token
+  for the way back. Neither may ever carry the raw WHERE text, and views
+  opened with `from` don't replace the table's remembered filters.
   Row edits are built and run by `core/pg/edit.py`: every statement is
   composed twice from the same parts, as display SQL (`Identifier`,
   `Literal`) for the preview and as an executed query (`Ident`,

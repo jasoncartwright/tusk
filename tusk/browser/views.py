@@ -31,6 +31,7 @@ from tusk.connections.views import mark_used
 from tusk.core.pg import browse, catalog
 from tusk.core.pg.browse import OPERATORS, BrowseError
 
+from . import links
 from . import params as qp
 
 SHOW_SYSTEM_KEY = "tusk_show_system"
@@ -348,6 +349,7 @@ async def table(request, target: Target):
     grid_only = bool(request.htmx and request.htmx.target == "grid-region")
     async with services.connection(target.profile, target.db) as conn:
         rel = await _relation(conn, target)
+        foreign_keys = await catalog.foreign_keys(conn, rel.oid)
         where_token = await _where_token(request)
         parsed = qp.parse(params, rel, where_token)
         page = None
@@ -372,18 +374,26 @@ async def table(request, target: Target):
         )
     if parsed.held:
         pass  # someone else's link: leave the remembered filters alone
+    elif links.FROM in params:
+        pass  # a followed foreign key: a detour, not how this table is viewed
     elif query_error or parsed.errors:
         # A broken filter is never remembered, so reopening the table from
         # the sidebar starts clean instead of showing the same error again.
         await _forget(request, target)
     else:
         await _remember(request, target, parsed)
-    context = _base(target, sidebar=sidebar, rel=rel, **_grid_context(target, rel, parsed, page))
+    context = _base(
+        target,
+        sidebar=sidebar,
+        rel=rel,
+        **_grid_context(target, rel, parsed, page, params, foreign_keys),
+    )
+    context["back"] = links.back(target, params.get(links.FROM, ""))
     context["where_token"] = where_token
     context["query_error"] = " ".join([*parsed.errors, query_error]).strip()
     context.update(_edit_context(target, rel))
     # Reloads this page of the grid after a save, with the same filters.
-    paging = [(n, params[n]) for n in ("after", "before", "offset") if params.get(n)]
+    paging = [(n, params[n]) for n in (*links.PAGING_KEYS, links.FROM) if params.get(n)]
     context["refresh_url"] = (
         target.url("browser:table") + "&" + qp.encode([*qp.state_pairs(parsed), *paging])
     )
@@ -406,14 +416,26 @@ def _edit_context(target: Target, rel) -> dict:
     }
 
 
-def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
+def _grid_context(
+    target: Target, rel, parsed: qp.Parsed, page, params: QueryDict, foreign_keys
+) -> dict:
     state = qp.state_pairs(parsed)
     base_url = reverse("browser:table", args=[target.profile.pk])
     base_q = target.query()
+    came_from = params.get(links.FROM, "")
 
     def link(pairs):
+        # Sorting and paging a view opened from a foreign key keep its way back.
+        if came_from:
+            pairs = [*pairs, (links.FROM, came_from)]
         extra = qp.encode(pairs)
         return f"{base_url}?{base_q}" + (f"&{extra}" if extra else "")
+
+    here = links.origin(target, params, state)
+    references: dict[str, list[str]] = {}
+    for key in foreign_keys:
+        for name, ref in zip(key.columns, key.ref_columns, strict=True):
+            references.setdefault(name, []).append(f"{key.ref_table}.{ref}")
 
     without_sort = [p for p in state if p[0] not in ("sort", "desc")]
     columns = []
@@ -427,6 +449,7 @@ def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
         columns.append(
             {
                 "col": col,
+                "references": ", ".join(references.get(col.name, [])),
                 "sort_url": link(next_pairs),
                 "aria_sort": ("descending" if descending else "ascending") if sorted_here else "",
             }
@@ -442,6 +465,8 @@ def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
                 detail = target.url("browser:row", position=position) + "&" + qp.encode(state)
             else:
                 detail = target.url("browser:row", key=row.key)
+            detail += "&" + qp.encode([(links.FROM, here)])
+            followed = links.by_column(links.outgoing(target, rel, foreign_keys, row.cells, here))
             rows.append(
                 {
                     "key": row.key,
@@ -449,7 +474,10 @@ def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
                     "number": position + 1 if not page.keyset else None,
                     "detail_url": detail,
                     "edit_url": target.url("browser:row_form", key=row.key) if rel.editable else "",
-                    "cells": list(zip(rel.columns, row.cells, strict=True)),
+                    "cells": [
+                        (col, cell, followed.get(col.name))
+                        for col, cell in zip(rel.columns, row.cells, strict=True)
+                    ],
                 }
             )
         if page.keyset:
@@ -488,7 +516,7 @@ def _grid_context(target: Target, rel, parsed: qp.Parsed, page) -> dict:
         "state_pairs": state,
         "count_url": target.url("browser:count") + ("&" + qp.encode(state) if state else ""),
         "export_url": target.url("browser:export") + ("&" + qp.encode(state) if state else ""),
-        "reset_url": link([("reset", "1")]),
+        "reset_url": f"{base_url}?{base_q}&reset=1",
         "deep_offset": bool(page and not page.keyset and page.offset >= 100_000),
     }
 
@@ -508,8 +536,16 @@ async def row(request, target: Target):
             found = await browse.fetch_row(conn, rel, query=parsed.query, position=position)
         else:
             found = await browse.fetch_row(conn, rel, key=key)
+        foreign_keys = await catalog.foreign_keys(conn, rel.oid)
+        referencing = await catalog.referencing_keys(conn, rel.oid)
     if found is None:
         return _error(request, target, "That row no longer exists.", status=404)
+    here = request.GET.get(links.FROM, "")
+    if links.back(target, here) is None:
+        here = links.origin(target, QueryDict(), [])
+    followed: dict[str, list[links.RowLink]] = {}
+    for fk, link in links.outgoing(target, rel, foreign_keys, found.cells, here):
+        followed.setdefault(fk.columns[-1], []).append(link)
     fields = []
     for col, cell in zip(rel.columns, found.cells, strict=True):
         pretty = ""
@@ -521,14 +557,29 @@ async def row(request, target: Target):
         byte_count = None
         if col.is_bytea and cell.value and cell.value.startswith("\\x"):
             byte_count = (len(cell.value) - 2) // 2
-        fields.append({"col": col, "cell": cell, "pretty": pretty, "bytes": byte_count})
+        fields.append(
+            {
+                "col": col,
+                "cell": cell,
+                "pretty": pretty,
+                "bytes": byte_count,
+                "links": followed.get(col.name, []),
+            }
+        )
     from .editing import can_edit
 
     edit_url = target.url("browser:row_form", key=key) if can_edit(target, rel) else ""
     return TemplateResponse(
         request,
         "browser/_row_detail.html",
-        _base(target, rel=rel, fields=fields, limit=browse.DETAIL_LIMIT, edit_url=edit_url),
+        _base(
+            target,
+            rel=rel,
+            fields=fields,
+            limit=browse.DETAIL_LIMIT,
+            edit_url=edit_url,
+            referenced_by=links.incoming(target, rel, referencing, found.cells, here),
+        ),
     )
 
 

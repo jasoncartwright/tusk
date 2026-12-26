@@ -9,6 +9,7 @@
       <li><span aria-current="page">{{ rel.name }}</span></li>
     </ol>
   </nav>
+  {% if back %}<p class="back-link"><a href="{{ back.url }}" data-back><span aria-hidden="true">←</span> Back to {{ back.table }}</a></p>{% endif %}
   <div class="page-head page-head--table">
     <h1>{{ rel.name }}</h1>
     <span class="badge">{{ rel.kind_label }}</span>

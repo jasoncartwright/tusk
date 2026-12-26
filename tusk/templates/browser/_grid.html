@@ -110,7 +110,7 @@
             <th scope="col" class="grid__ctl grid__rownum"><span aria-hidden="true">#</span><span class="visually-hidden">Row details</span></th>
             {% for c in columns %}
               <th scope="col"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}{% if c.col.is_numeric %} class="num"{% endif %}>
-                <a class="sort-link" href="{{ c.sort_url }}" title="{{ c.col.type }}{% if c.col.comment %} · {{ c.col.comment }}{% endif %} · Sort by {{ c.col.name }}">
+                <a class="sort-link" href="{{ c.sort_url }}" title="{{ c.col.type }}{% if c.col.comment %} · {{ c.col.comment }}{% endif %}{% if c.references %} · References {{ c.references }}{% endif %} · Sort by {{ c.col.name }}">
                   <span class="col-name">{{ c.col.name }}</span>{% if c.col.is_pk %} <abbr class="pk" title="Primary key">PK</abbr>{% endif %}
                   <span class="col-type">{{ c.col.type }}</span>
                   {% if c.aria_sort %}<span class="sort-arrow" aria-hidden="true">{% if c.aria_sort == "descending" %}↓{% else %}↑{% endif %}</span>{% endif %}
@@ -120,13 +120,13 @@
           </tr>
         </thead>
         {% for group in row_groups %}
-          <tbody class="row-group">
+          <tbody class="row-group" hx-boost="false">
             {% for r in group %}
               <tr{% if editable %} data-key="{{ r.key }}"{% endif %}>
                 <td class="grid__ctl">{% if r.key %}<input type="checkbox" name="key" value="{{ r.key }}" form="selection-form" aria-label="Select row {{ r.index }}">{% endif %}</td>
                 {% firstof r.number r.index as n %}<td class="grid__ctl grid__rownum"><button type="button" class="rownum" hx-get="{{ r.detail_url }}" hx-target="#row-detail" hx-swap="innerHTML" hx-push-url="false" aria-label="Show details for row {{ n }}" aria-haspopup="dialog">{{ n }}</button></td>
-                {% for col, cell in r.cells %}
-                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% endif %}{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}</td>
+                {% for col, cell, fk in r.cells %}
+                  <td{% if col.is_numeric %} class="num"{% endif %}{% if editable %} data-c="{{ forloop.counter0 }}"{% endif %}{% if cell.truncated %} data-trunc{% elif cell.value|length > 300 %} data-v="{{ cell.value }}"{% endif %}>{% if cell.is_null %}<span class="null">NULL</span>{% elif cell.is_empty %}<span class="empty">empty</span>{% else %}{{ cell.value|truncatechars:300 }}{% endif %}{% if fk %}<a class="fk" href="{{ fk.url }}" title="Go to {{ fk.table }} where {{ fk.condition }}" aria-label="Go to {{ fk.table }} where {{ fk.condition }}"></a>{% endif %}</td>
                 {% endfor %}
               </tr>
             {% endfor %}
