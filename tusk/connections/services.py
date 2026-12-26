@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import psycopg
 from django.conf import settings
 
+from tusk.core.pg import network
 from tusk.core.pg.editor import sessions
 from tusk.core.pg.pool import PoolKey, pools, vault
 from tusk.core.pg.session import SessionOptions, connect, server_info
@@ -31,7 +32,7 @@ def password_for(profile: ConnectionProfile) -> str | None:
     """The password to connect with, or raise PasswordRequired."""
     if not profile.ask_password:
         return None  # use the stored one, which may be empty
-    password = vault.get(profile.owner_id, profile.pk)
+    password = vault.get(profile.user_id, profile.pk)
     if password is None:
         raise PasswordRequired
     return password
@@ -40,21 +41,42 @@ def password_for(profile: ConnectionProfile) -> str | None:
 async def conninfo(profile: ConnectionProfile, dbname: str) -> str:
     """How to connect to ``dbname``, with the profile's SSH tunnel open.
 
-    Raises PasswordRequired, HostKeyUntrusted or TunnelError.
+    Raises PasswordRequired, HostKeyUntrusted, TunnelError or NetworkRefused.
     """
     password = password_for(profile)
-    port = None
     if profile.use_ssh:
-        port = await tunnels.open(profile.owner_id, profile.pk, profile.tunnel_spec())
-    return profile.conninfo(password=password, dbname=dbname, tunnel_port=port)
+        port = await tunnels.open(profile.user_id, profile.pk, profile.tunnel_spec())
+        return profile.conninfo(password=password, dbname=dbname, tunnel_port=port)
+    route = await network.route(profile.host)
+    return profile.conninfo(password=password, dbname=dbname, route=route)
 
 
 async def disconnect(profile: ConnectionProfile) -> None:
-    """Close everything open for a profile and forget its typed password."""
-    await pools.close_profile(profile.owner_id, profile.pk)
-    await sessions.close_where(profile.owner_id, profile.pk)
-    await tunnels.close_profile(profile.owner_id, profile.pk)
-    vault.forget(profile.owner_id, profile.pk)
+    """Close everything its user has open for a profile, and forget the
+    password they typed."""
+    await close(profile.user_id, profile.pk)
+
+
+async def close(user_id: int | None, profile_id: int) -> None:
+    """The same for any user, or for everybody if ``user_id`` is None. Open
+    transactions are rolled back and running queries cancelled."""
+    vault.forget(user_id, profile_id)
+    await sessions.close_where(user_id, profile_id)
+    await pools.close_profile(user_id, profile_id)
+    await tunnels.close_where(user_id, profile_id)
+
+
+async def close_user(user_id: int) -> None:
+    """Close everything a user has open, on every connection."""
+    vault.forget(user_id)
+    await sessions.close_where(user_id)
+    await pools.close_user(user_id)
+    await tunnels.close_where(user_id)
+
+
+def is_open(profile: ConnectionProfile, dbname: str) -> bool:
+    """Whether the profile's user already has a pool for this database."""
+    return pools.has(profile.user_id, profile.pk, dbname)
 
 
 @asynccontextmanager
@@ -63,7 +85,7 @@ async def connection(
 ) -> AsyncIterator[psycopg.AsyncConnection]:
     """A pooled, auto-commit connection to ``dbname`` (default: the profile's)."""
     dbname = dbname or profile.database
-    key = PoolKey(profile.owner_id, profile.pk, profile.version, dbname)
+    key = PoolKey(profile.user_id, profile.pk, profile.version, dbname)
     info = await conninfo(profile, dbname)
     async with pools.connection(key, info, session_options(profile)) as conn:
         yield conn
@@ -91,10 +113,11 @@ async def test_connection(profile: ConnectionProfile, password: str | None = Non
             async with temporary(profile.tunnel_spec()) as port:
                 info = await _check(profile.conninfo(password=password, tunnel_port=port), options)
         else:
-            info = await _check(profile.conninfo(password=password), options)
+            route = await network.route(profile.host)
+            info = await _check(profile.conninfo(password=password, route=route), options)
     except HostKeyUntrusted as exc:
         return TestResult(ok=False, message=str(exc), untrusted=exc)
-    except TunnelError as exc:
+    except (TunnelError, network.NetworkRefused) as exc:
         return TestResult(ok=False, message=str(exc))
     except psycopg.Error as exc:
         return TestResult(ok=False, message=error_message(exc))

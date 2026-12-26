@@ -19,6 +19,7 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.views.decorators.http import require_http_methods
 
+from tusk.audit.services import Action, arecord
 from tusk.browser.views import (
     RelationMissing,
     Target,
@@ -239,6 +240,13 @@ class _Page:
             return None
         uploads.remove(upload)
         rows = "1 row" if count == 1 else f"{count:,} rows"
+        await arecord(
+            self.request,
+            Action.IMPORTED,
+            profile=self.target.profile,
+            database=self.target.db,
+            detail=f"{rows} into {plan.schema}.{plan.table}{' (new)' if plan.create else ''}",
+        )
         messages.success(self.request, f"Imported {rows} into {plan.table}.")
         after = Target(self.target.profile, self.target.db, plan.schema, plan.table)
         return _redirect(self.request, after.url("browser:table"))

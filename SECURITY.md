@@ -22,14 +22,27 @@ Fixes go to the `main` branch. Older versions don't get separate fixes.
   `FIELD_ENCRYPTION_KEY`. Saved passwords and private keys stay encrypted. Query
   history, saved queries and connection details such as host names are not
   encrypted.
-
 - Someone between Tusk and an SSH server. Tusk shows the server's key before
   signing in for the first time, and refuses to sign in if it changes.
+- Another user of the same Tusk. They can't use your connections unless you share
+  them, and never see your passwords, keys, tabs, saved queries, history or
+  transactions. People you share a connection with can't change it or see its
+  secrets. This holds for administrators too, short of taking over your account
+  (see below), but the activity log shows them your connections' names.
+- Users reaching the network around Tusk, if you set `TUSK_ALLOWED_NETWORKS`.
+  Tusk checks the address it connects to, not just the name. Behind an SSH
+  server, only the SSH server's address is checked.
 
 ## What it doesn't
 
 - **The signed-in user.** They can run any SQL their database role allows.
-- **Read-only connections used with a powerful role.** Postgres refuses
+- **People you share a connection with.** They all act as the same database user.
+  With read and write access they can do anything it can, including leaving
+  behind a function or trigger that runs when you use the database.
+- **Administrators.** They can make a sign-in link for any user, and so sign in as
+  them. The activity log shows it. They also become the owner of what someone
+  shared when they delete that person. Only make people you trust administrators.
+- **Read-only connections, and read-only sharing, used with a powerful role.** Postgres refuses
   ordinary writes, but a read-only transaction doesn't stop everything. A
   superuser can still run `COPY … TO PROGRAM`, for example, and functions such
   as `dblink` can write through a second connection. If a connection must

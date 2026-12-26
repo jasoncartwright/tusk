@@ -210,7 +210,7 @@ async def test_port_survives_a_dropped_connection_and_idling():
         # Different settings mean a different tunnel.
         assert await manager.open(1, 1, spec(server, dest, dest_host="localhost")) != port
         assert held._closed
-        await manager.close_profile(1, 1)
+        await manager.close_where(1, 1)
         assert not manager._items
 
 
@@ -375,7 +375,7 @@ async def test_browse_and_query_through_a_tunnel(async_client, cookie, user, tar
         asked = await async_client.get(home)
         page = (await async_client.get(asked["Location"])).content.decode()
         assert "key has changed" in page
-        await services.disconnect(profile)
+        await services.close(user.pk, profile.pk)
         await pools.close_all()
 
 

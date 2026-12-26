@@ -1,11 +1,13 @@
 from django import forms
+from django.contrib.auth import get_user_model
+from django.db.models import Q
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
 from tusk.core.pg.certs import clean_client_key, has_libpq_default, is_pem, key_matches
 from tusk.core.pg.tunnel import clean_host_key, clean_private_key
 
-from .models import ConnectionProfile, SSHAuth, SSLMode
+from .models import ConnectionProfile, ConnectionShare, SSHAuth, SSLMode
 
 NOT_A_CERT = (
     "This isn't a PEM certificate. Paste the text from -----BEGIN CERTIFICATE----- "
@@ -328,3 +330,29 @@ class PasswordPromptForm(forms.Form):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("label_suffix", "")
         super().__init__(*args, **kwargs)
+
+
+class ShareForm(forms.Form):
+    """One choice of access for each other user."""
+
+    NONE = ("", "No access")
+
+    def __init__(self, *args, profile: ConnectionProfile, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+        current = dict(profile.shares.values_list("user_id", "access"))
+        users = get_user_model().objects.exclude(pk=profile.owner_id)
+        # People who can't sign in are only listed if they still have access.
+        self.people = list(users.filter(Q(is_active=True) | Q(pk__in=current)).order_by("username"))
+        for person in self.people:
+            name = person.get_username()
+            self.fields[f"user-{person.pk}"] = forms.ChoiceField(
+                label=name if person.is_active else f"{name} (can't sign in)",
+                choices=[self.NONE, *ConnectionShare.Access.choices],
+                required=False,
+                initial=current.get(person.pk, ""),
+            )
+
+    def wanted(self) -> dict[int, str]:
+        choices = {p.pk: self.cleaned_data[f"user-{p.pk}"] for p in self.people}
+        return {pk: access for pk, access in choices.items() if access}

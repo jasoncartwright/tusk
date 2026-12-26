@@ -43,7 +43,13 @@ class ConnectionProfile(models.Model):
     back into a form or template. Profiles marked ``ask_password`` store no
     password at all; the user types it when connecting and Tusk keeps it in
     process memory only (see tusk.core.pg.pool.PasswordVault).
+
+    Views get profiles from :mod:`tusk.connections.access`, which decides who
+    may use or change one.
     """
+
+    # Whose request this is, set by tusk.connections.access. Not a column.
+    used_by_id: int | None = None
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="connections"
@@ -125,6 +131,12 @@ class ConnectionProfile(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        # A shared profile can carry a read_only that is only its user's.
+        if self.used_by_id is not None and not self.is_mine:
+            raise RuntimeError("Only the owner can change a connection.")
+        super().save(*args, **kwargs)
+
     @property
     def has_password(self) -> bool:
         return bool(self.password)
@@ -136,8 +148,22 @@ class ConnectionProfile(models.Model):
 
     @property
     def version(self) -> str:
-        """Changes on every save, so pools for an edited profile start fresh."""
-        return self.updated_at.isoformat() if self.updated_at else ""
+        """Changes on every save, so pools for an edited profile start fresh.
+        It also tells a read-only share from a read and write one."""
+        stamp = self.updated_at.isoformat() if self.updated_at else ""
+        return f"{stamp} read-only" if self.read_only else stamp
+
+    @property
+    def user_id(self) -> int:
+        """Who is using this profile. Pools, tunnels and typed passwords
+        belong to that user, who may not be the owner."""
+        if self.used_by_id is None:
+            raise RuntimeError("Load the profile with tusk.connections.access first.")
+        return self.used_by_id
+
+    @property
+    def is_mine(self) -> bool:
+        return self.used_by_id == self.owner_id
 
     @property
     def address(self) -> str:
@@ -162,11 +188,14 @@ class ConnectionProfile(models.Model):
         password: str | None = None,
         dbname: str | None = None,
         tunnel_port: int | None = None,
+        route: tuple[str, str] | None = None,
     ) -> str:
         """A libpq conninfo string. Holds the password: never log it.
 
         ``tunnel_port`` is the local end of the profile's SSH tunnel. The host
         stays the real one, which is what a server certificate is checked for.
+        ``route`` is the host and the addresses the network allow-list let
+        through (see tusk.core.pg.network).
         """
         params = {
             "host": self.host,
@@ -180,9 +209,34 @@ class ConnectionProfile(models.Model):
         if self.ssl_client_cert and self.sslmode != SSLMode.DISABLE:
             params["sslcert"] = cert_path(self.ssl_client_cert)
             params["sslkey"] = key_path(self.ssl_client_key)
+        if route is not None:
+            params["host"], params["hostaddr"] = route
         if tunnel_port is not None:
             params |= {"hostaddr": "127.0.0.1", "port": tunnel_port}
         secret = self.password if password is None else password
         if secret:
             params["password"] = secret
         return make_conninfo("", **params)
+
+
+class ConnectionShare(models.Model):
+    """Someone else who may use a connection, but not see its secrets or
+    change it."""
+
+    class Access(models.TextChoices):
+        READ = "read", "Read-only"
+        WRITE = "write", "Read and write"
+
+    profile = models.ForeignKey(ConnectionProfile, on_delete=models.CASCADE, related_name="shares")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="connection_shares"
+    )
+    access = models.CharField(max_length=5, choices=Access.choices, default=Access.READ)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "user"], name="one_share_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.profile} with {self.user}"

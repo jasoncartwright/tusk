@@ -28,7 +28,7 @@ RUN SECRET_KEY=build-only FIELD_ENCRYPTION_KEY=build-only \
 FROM python:3.13-slim AS runtime
 
 LABEL org.opencontainers.image.title="Tusk" \
-      org.opencontainers.image.description="A self-hosted, single-user web client for PostgreSQL" \
+      org.opencontainers.image.description="A self-hosted web client for PostgreSQL" \
       org.opencontainers.image.source="https://github.com/jasoncartwright/tusk" \
       org.opencontainers.image.licenses="MIT"
 

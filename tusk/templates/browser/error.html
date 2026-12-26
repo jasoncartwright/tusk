@@ -13,7 +13,7 @@
         {% endif %}
       {% else %}
         <a class="button button--primary" href="{{ request.get_full_path }}">Try again</a>
-        <a class="button" href="{% url 'connections:edit' profile.pk %}">Edit connection</a>
+        {% if profile.is_mine %}<a class="button" href="{% url 'connections:edit' profile.pk %}">Edit connection</a>{% endif %}
       {% endif %}
       <a class="button button--quiet" href="{% url 'connections:list' %}">All connections</a>
     </div>

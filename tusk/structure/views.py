@@ -21,6 +21,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.http import require_GET, require_http_methods
 from django_htmx.http import HttpResponseClientRedirect
 
+from tusk.audit.services import Action, arecord
 from tusk.browser.views import (
     RelationMissing,
     Target,
@@ -62,6 +63,12 @@ def _failure_message(exc: pg.StatementFailed) -> list[str]:
     if error.diag.message_hint and not exc.needs_cascade:
         lines.append(error.diag.message_hint)
     return lines
+
+
+async def _log(request, target: Target, detail: str) -> None:
+    await arecord(
+        request, Action.STRUCTURE, profile=target.profile, database=target.db, detail=detail
+    )
 
 
 def _redirect(request, url: str):
@@ -264,9 +271,9 @@ class _Page:
             return await self.render()
         name = target.table if self.changes.name is None else self.changes.name
         count = len(self.changes)
-        messages.success(
-            self.request, f"{count} {'change' if count == 1 else 'changes'} applied to {name}."
-        )
+        changes = "1 change" if count == 1 else f"{count} changes"
+        await _log(self.request, target, f"{target.schema}.{target.table}: {changes}")
+        messages.success(self.request, f"{changes} applied to {name}.")
         after = Target(target.profile, target.db, target.schema, name)
         if name != target.table:
             await open_tabs.forget_table(await self.request.auser(), target)
@@ -503,6 +510,7 @@ async def _create(request, target: Target, conn, form, columns, data, context: d
         }
         return None
     name = form.cleaned_data["name"]
+    await _log(request, target, f"Created {target.schema}.{name}")
     messages.success(request, f"Table {name} created.")
     made = Target(target.profile, target.db, target.schema, name)
     return _redirect(request, made.url("structure:structure"))
@@ -538,6 +546,7 @@ async def drop_table(request, target: Target):
                         cascade = True
                         statements = pg.texts(conn, pg.plan_drop(info, cascade=True))
                 else:
+                    await _log(request, target, f"Dropped {rel.schema}.{rel.name}")
                     messages.success(request, f"Table {rel.name} dropped.")
                     await open_tabs.forget_table(await request.auser(), target)
                     parent = Target(target.profile, target.db, target.schema)

@@ -17,6 +17,10 @@
     <div id="user-menu" class="menu menu--user" popover>
       <button type="button" class="menu__item" commandfor="shortcuts" command="show-modal">Keyboard shortcuts</button>
       <a class="menu__item" href="{% url 'accounts:password_change' %}">Change password</a>
+      {% if user.is_superuser %}
+        <a class="menu__item" href="{% url 'users:list' %}">Users</a>
+        <a class="menu__item" href="{% url 'audit:activity' %}">Activity log</a>
+      {% endif %}
       <form method="post" action="{% url 'accounts:logout' %}">
         {% csrf_token %}
         <button type="submit" class="menu__item">Sign out</button>

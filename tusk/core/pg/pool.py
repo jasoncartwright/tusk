@@ -2,7 +2,8 @@
 
 Tusk runs as one process with one event loop (see CLAUDE.md), so a module
 level :data:`pools` manager is shared by every request. Each pool is keyed by
-:class:`PoolKey`: the owner, the connection profile, a version string that
+:class:`PoolKey`: the user it's for (never shared, even on a connection several
+people use), the connection profile, a version string that
 changes whenever the profile is saved, and the database name. Editing a
 profile therefore starts a fresh pool; the old one is closed by the next sweep.
 
@@ -38,7 +39,7 @@ POOL_TIMEOUT = 15
 
 @dataclass(frozen=True)
 class PoolKey:
-    owner_id: int
+    user_id: int
     profile_id: int
     version: str
     dbname: str
@@ -54,7 +55,7 @@ class _Entry:
 class PoolManager:
     def __init__(self, *, idle_seconds: int = IDLE_SECONDS, max_pools: int = MAX_POOLS):
         self.idle_seconds = idle_seconds
-        self.max_pools = max_pools
+        self.max_pools = max_pools  # per user, so nobody can push out someone else's
         self._entries: dict[PoolKey, _Entry] = {}
         self._lock: asyncio.Lock | None = None
         self._lock_loop: asyncio.AbstractEventLoop | None = None
@@ -89,7 +90,7 @@ class PoolManager:
                 # unknown host) straight away.
                 probe = await connect(conninfo, options)
                 await probe.close()
-                await self._evict_for_room(loop)
+                await self._evict_for_room(key.user_id, loop)
                 pool = AsyncConnectionPool(
                     build_conninfo(conninfo, options),
                     min_size=0,
@@ -115,17 +116,20 @@ class PoolManager:
         async with pool.connection() as conn:
             yield conn
 
-    async def close_profile(self, owner_id: int, profile_id: int) -> None:
-        """Close every pool for one profile (all versions and databases)."""
+    async def close_profile(self, user_id: int | None, profile_id: int) -> None:
+        """Close one user's pools for a profile (all versions and databases),
+        or everybody's if ``user_id`` is None."""
         async with self._get_lock():
             doomed = [
-                k for k in self._entries if k.owner_id == owner_id and k.profile_id == profile_id
+                k
+                for k in self._entries
+                if k.profile_id == profile_id and user_id in (None, k.user_id)
             ]
             await self._close_keys(doomed, asyncio.get_running_loop())
 
-    async def close_owner(self, owner_id: int) -> None:
+    async def close_user(self, user_id: int) -> None:
         async with self._get_lock():
-            doomed = [k for k in self._entries if k.owner_id == owner_id]
+            doomed = [k for k in self._entries if k.user_id == user_id]
             await self._close_keys(doomed, asyncio.get_running_loop())
 
     async def close_all(self) -> None:
@@ -135,14 +139,20 @@ class PoolManager:
     def keys(self) -> list[PoolKey]:
         return list(self._entries)
 
+    def has(self, user_id: int, profile_id: int, dbname: str) -> bool:
+        return any(
+            (key.user_id, key.profile_id, key.dbname) == (user_id, profile_id, dbname)
+            for key in self._entries
+        )
+
     async def _sweep(self, loop) -> None:
         cutoff = time.monotonic() - self.idle_seconds
         stale = [k for k, e in self._entries.items() if e.last_used < cutoff]
         await self._close_keys(stale, loop)
 
-    async def _evict_for_room(self, loop) -> None:
-        while len(self._entries) >= self.max_pools:
-            oldest = min(self._entries, key=lambda k: self._entries[k].last_used)
+    async def _evict_for_room(self, user_id: int, loop) -> None:
+        while len(mine := [k for k in self._entries if k.user_id == user_id]) >= self.max_pools:
+            oldest = min(mine, key=lambda k: self._entries[k].last_used)
             await self._close_keys([oldest], loop)
 
     async def _close_keys(self, keys, loop) -> None:
@@ -167,24 +177,25 @@ class PasswordVault:
         self.idle_seconds = idle_seconds
         self._items: dict[tuple[int, int], tuple[str, float]] = {}
 
-    def put(self, owner_id: int, profile_id: int, password: str) -> None:
-        self._items[(owner_id, profile_id)] = (password, time.monotonic())
+    def put(self, user_id: int, profile_id: int, password: str) -> None:
+        self._items[(user_id, profile_id)] = (password, time.monotonic())
 
-    def get(self, owner_id: int, profile_id: int) -> str | None:
-        item = self._items.get((owner_id, profile_id))
+    def get(self, user_id: int, profile_id: int) -> str | None:
+        item = self._items.get((user_id, profile_id))
         if item is None:
             return None
         password, stamp = item
         now = time.monotonic()
         if now - stamp > self.idle_seconds:
-            del self._items[(owner_id, profile_id)]
+            del self._items[(user_id, profile_id)]
             return None
-        self._items[(owner_id, profile_id)] = (password, now)
+        self._items[(user_id, profile_id)] = (password, now)
         return password
 
-    def forget(self, owner_id: int, profile_id: int | None = None) -> None:
+    def forget(self, user_id: int | None, profile_id: int | None = None) -> None:
+        """Forget what one user typed, or everybody if ``user_id`` is None."""
         for key in list(self._items):
-            if key[0] == owner_id and (profile_id is None or key[1] == profile_id):
+            if user_id in (None, key[0]) and profile_id in (None, key[1]):
                 del self._items[key]
 
     def clear(self) -> None:

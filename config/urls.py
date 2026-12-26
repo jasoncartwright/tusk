@@ -2,6 +2,8 @@ from django.urls import include, path
 
 urlpatterns = [
     path("accounts/", include("tusk.accounts.urls")),
+    path("users/", include("tusk.accounts.user_urls")),
+    path("activity/", include("tusk.audit.urls")),
     path("c/<int:pk>/sql/", include("tusk.sqlrunner.urls")),
     path("c/<int:pk>/", include("tusk.structure.urls")),
     path("c/<int:pk>/", include("tusk.importer.urls")),

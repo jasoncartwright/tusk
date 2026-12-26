@@ -1,4 +1,4 @@
-"""Create Tusk's single user from the environment on first start.
+"""Create Tusk's first user, an administrator, from the environment on first start.
 
 Reads TUSK_USERNAME and TUSK_PASSWORD (or TUSK_PASSWORD_FILE, for Docker
 secrets). Does nothing if any user already exists, so it never resets a

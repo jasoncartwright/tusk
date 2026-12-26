@@ -6,6 +6,7 @@ app_name = "accounts"
 
 urlpatterns = [
     path("login/", views.LoginView.as_view(), name="login"),
+    path("link/<uidb64>/<token>/", views.SignInLinkView.as_view(), name="link"),
     path("logout/", views.LogoutView.as_view(), name="logout"),
     path(
         "password/",

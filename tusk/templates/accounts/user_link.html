@@ -1,0 +1,16 @@
+{% extends "app.html" %}
+{% block title %}Sign-in link for {{ person.get_username }} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel panel--wide">
+    <h1>{% if new %}Added {{ person.get_username }}{% else %}Sign-in link for {{ person.get_username }}{% endif %}</h1>
+    <p>Send them this link. They choose a password there, then sign in as <strong>{{ person.get_username }}</strong>.</p>
+    <div class="form">
+      <div class="field">
+        <label for="sign-in-link">Sign-in link</label>
+        <input type="text" id="sign-in-link" value="{{ link }}" readonly aria-describedby="sign-in-link-hint">
+        <p class="helptext" id="sign-in-link-hint">It works once, for {{ days }} days. Anyone who has it can sign in as them, so send it privately. Tusk won't show it again, but you can make another.</p>
+      </div>
+      <div class="form__actions"><a class="button button--primary" href="{% url 'users:list' %}">Done</a></div>
+    </div>
+  </section>
+{% endblock %}
