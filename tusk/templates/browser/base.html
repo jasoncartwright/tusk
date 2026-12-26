@@ -7,7 +7,7 @@
     {% if profile.is_production %}<span class="badge badge--danger">Production</span>{% endif %}
     {% if profile.read_only %}<span class="badge badge--on-dark">Read-only</span>{% endif %}
     <nav class="mode-switch" aria-label="Views">
-      <a class="mode-switch__item" href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}"{% if request.resolver_match.app_name == "browser" %} aria-current="page"{% endif %}>Browse</a>
+      <a class="mode-switch__item" href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}"{% if request.resolver_match.app_name != "sqlrunner" %} aria-current="page"{% endif %}>Browse</a>
       <a class="mode-switch__item" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}"{% if request.resolver_match.app_name == "sqlrunner" %} aria-current="page"{% endif %}>SQL editor</a>
     </nav>
     <form method="post" action="{% url 'connections:disconnect' profile.pk %}" class="conn-context__disconnect">

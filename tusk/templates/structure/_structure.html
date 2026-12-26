@@ -1,0 +1,188 @@
+<div id="structure" class="structure">
+{% if errors and not changes %}<div class="notice notice--error" role="alert">{% for line in errors %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+{% if not_editable_reason %}<p class="muted">{{ not_editable_reason }}</p>{% endif %}
+<form class="structure__form" method="post" action="{{ url }}"{% if editable %} hx-post="{{ url }}" hx-target="#structure" hx-swap="outerHTML"{% endif %}>
+  {% if editable %}
+    {% csrf_token %}
+    <input type="hidden" name="changes" value="{{ changes_json }}">
+  {% endif %}
+
+  {% if changes.name is not None or changes.comment is not None %}
+    <p class="staged-line">
+      <span>{% if changes.name is not None %}Rename the table to <strong>{{ changes.name }}</strong>{% if changes.comment is not None %}, and {% endif %}{% endif %}{% if changes.comment is not None %}{% if changes.comment %}{% if changes.name is None %}Change{% else %}change{% endif %} its comment to “{{ changes.comment }}”{% else %}{% if changes.name is None %}Remove{% else %}remove{% endif %} its comment{% endif %}{% endif %}</span>
+      <button type="submit" class="button button--small" name="do" value="undo table">Undo<span class="visually-hidden"> changes to the table's name and comment</span></button>
+    </p>
+  {% endif %}
+
+  <section aria-labelledby="columns-title">
+    <div class="section-head">
+      <h2 id="columns-title">Columns <span class="count">{{ columns|length }}</span></h2>
+      {% if editable %}
+        <button type="submit" class="button button--small" name="do" value="show new-column">Add column</button>
+        <span class="section-head__end">
+          <button type="submit" class="button button--small" name="do" value="show table">Rename or describe table</button>
+          <a class="button button--small button--danger-quiet" href="{% url 'structure:drop' profile.pk %}?{{ target.query }}">Drop table</a>
+        </span>
+      {% endif %}
+    </div>
+    <div class="table-scroll">
+      <table class="data-table structure-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">NULL</th><th scope="col">Default</th><th scope="col">Comment</th>{% if editable %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for c in columns %}
+            <tr class="{% if c.drop %}is-dropped{% elif c.changed %}is-staged{% endif %}">
+              <th scope="row"><span{% if c.name.changed %} class="is-new"{% endif %}>{{ c.name.value }}</span>{% if c.name.changed %} <span class="muted">was {{ c.col.name }}</span>{% endif %}{% if c.col.is_pk %} <abbr class="pk" title="Primary key">PK</abbr>{% endif %}</th>
+              <td><code{% if c.type.changed %} class="is-new"{% endif %}>{{ c.type.value }}</code>{% if c.references %} <span class="muted">→ {{ c.references }}</span>{% endif %}</td>
+              <td{% if c.not_null.changed %} class="is-new"{% endif %}>{% if c.not_null.value %}not null{% else %}<span class="muted">allowed</span>{% endif %}</td>
+              <td>{% if c.col.identity %}<span class="muted">numbers itself</span>{% elif c.col.generated %}<span class="muted">generated as</span> <code>{{ c.default.value }}</code>{% elif c.default.value %}<code{% if c.default.changed %} class="is-new"{% endif %}>{{ c.default.value }}</code>{% elif c.default.changed %}<span class="is-new">none</span>{% endif %}</td>
+              <td class="structure-table__comment{% if c.comment.changed %} is-new{% endif %}">{% if c.comment.changed and not c.comment.value %}none{% else %}{{ c.comment.value }}{% endif %}</td>
+              {% if editable %}
+                <td class="structure-table__actions">
+                  {% if c.drop %}
+                    {% include "structure/_drop_actions.html" with drop=c.drop name=c.col.name %}
+                  {% else %}
+                    {% if c.changed %}<button type="submit" class="button button--small" name="do" value="undo column {{ c.col.name }}">Undo<span class="visually-hidden"> changes to {{ c.col.name }}</span></button>{% endif %}
+                    <button type="submit" class="button button--small" name="do" value="show column {{ c.col.name }}">Edit<span class="visually-hidden"> {{ c.col.name }}</span></button>
+                    {% if not c.inherited %}<button type="submit" class="button button--small" name="do" value="drop column {{ c.col.name }}">Drop<span class="visually-hidden"> {{ c.col.name }}</span></button>{% endif %}
+                  {% endif %}
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+          {% for c in changes.add_columns %}
+            <tr class="is-staged is-added">
+              <th scope="row"><span class="is-new">{{ c.name }}</span> <span class="badge badge--staged">New</span></th>
+              <td><code>{{ c.type }}</code></td>
+              <td>{% if c.not_null or c.identity %}not null{% else %}<span class="muted">allowed</span>{% endif %}</td>
+              <td>{% if c.identity %}<span class="muted">numbers itself</span>{% elif c.default %}<code>{{ c.default }}</code>{% endif %}</td>
+              <td class="structure-table__comment">{{ c.comment }}</td>
+              <td class="structure-table__actions">
+                <button type="submit" class="button button--small" name="do" value="undo added {{ forloop.counter0 }}">Undo<span class="visually-hidden"> adding {{ c.name }}</span></button>
+                <button type="submit" class="button button--small" name="do" value="show added {{ forloop.counter0 }}">Edit<span class="visually-hidden"> {{ c.name }}</span></button>
+              </td>
+            </tr>
+          {% endfor %}
+          {% if not columns and not changes.add_columns %}<tr><td colspan="6" class="muted">This table has no columns.</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {% if rel.kind != "v" and rel.kind != "f" %}
+    <section aria-labelledby="indexes-title">
+      <div class="section-head">
+        <h2 id="indexes-title">Indexes <span class="count">{{ indexes|length }}</span></h2>
+        {% if editable %}<button type="submit" class="button button--small" name="do" value="show new-index">Add index</button>{% endif %}
+      </div>
+      {% if indexes or changes.add_indexes %}
+        <div class="table-scroll">
+          <table class="data-table structure-table">
+            <thead><tr><th scope="col">Name</th><th scope="col">Unique</th><th scope="col">Definition</th>{% if editable %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+            <tbody>
+              {% for i, drop in indexes %}
+                <tr{% if drop %} class="is-dropped"{% endif %}>
+                  <th scope="row">{{ i.name }}{% if not i.valid %} <span class="badge badge--danger" title="Postgres isn't using this index. A concurrent build is running or failed.">Not ready</span>{% endif %}</th>
+                  <td>{% if i.unique %}unique{% endif %}</td>
+                  <td><code>{{ i.summary }}</code></td>
+                  {% if editable %}
+                    <td class="structure-table__actions">
+                      {% if drop %}{% include "structure/_drop_actions.html" with name=i.name %}
+                      {% elif i.from_constraint %}<span class="muted">from its constraint</span>
+                      {% elif i.inherited %}<span class="muted">from the parent table</span>
+                      {% else %}<button type="submit" class="button button--small" name="do" value="drop index {{ i.name }}">Drop<span class="visually-hidden"> index {{ i.name }}</span></button>{% endif %}
+                    </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+              {% for i in changes.add_indexes %}
+                <tr class="is-staged is-added">
+                  <th scope="row">{% if i.name %}<span class="is-new">{{ i.name }}</span>{% else %}<span class="muted">named by Postgres</span>{% endif %} <span class="badge badge--staged">New</span></th>
+                  <td>{% if i.unique %}unique{% endif %}</td>
+                  <td><code>{{ i.method }} ({{ i.columns }}){% if i.where %} WHERE {{ i.where }}{% endif %}</code></td>
+                  <td class="structure-table__actions"><button type="submit" class="button button--small" name="do" value="undo index {{ forloop.counter0 }}">Undo<span class="visually-hidden"> adding an index on {{ i.columns }}</span></button></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="muted">No indexes.</p>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if rel.kind == "r" or rel.kind == "p" or rel.kind == "f" %}
+    <section aria-labelledby="constraints-title">
+      <div class="section-head">
+        <h2 id="constraints-title">Constraints <span class="count">{{ constraints|length }}</span></h2>
+        {% if editable %}
+          <button type="submit" class="button button--small" name="do" value="show new-constraint foreign">Add foreign key</button>
+          <button type="submit" class="button button--small" name="do" value="show new-constraint unique">Add unique</button>
+          <button type="submit" class="button button--small" name="do" value="show new-constraint check">Add check</button>
+          {% if not has_primary_key %}<button type="submit" class="button button--small" name="do" value="show new-constraint primary">Add primary key</button>{% endif %}
+        {% endif %}
+      </div>
+      {% if constraints or changes.add_constraints %}
+        <div class="table-scroll">
+          <table class="data-table structure-table">
+            <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Definition</th>{% if editable %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+            <tbody>
+              {% for c, drop in constraints %}
+                <tr{% if drop %} class="is-dropped"{% endif %}>
+                  <th scope="row">{{ c.name }}</th>
+                  <td>{{ c.kind_label }}</td>
+                  <td><code>{{ c.definition }}</code></td>
+                  {% if editable %}
+                    <td class="structure-table__actions">
+                      {% if drop %}{% include "structure/_drop_actions.html" with name=c.name %}
+                      {% elif c.inherited %}<span class="muted">from the parent table</span>
+                      {% elif c.kind != "t" %}<button type="submit" class="button button--small" name="do" value="drop constraint {{ c.name }}">Drop<span class="visually-hidden"> constraint {{ c.name }}</span></button>{% endif %}
+                    </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+              {% for c in changes.add_constraints %}
+                <tr class="is-staged is-added">
+                  <th scope="row">{% if c.name %}<span class="is-new">{{ c.name }}</span>{% else %}<span class="muted">named by Postgres</span>{% endif %} <span class="badge badge--staged">New</span></th>
+                  <td>{% if c.kind == "foreign" %}Foreign key{% elif c.kind == "primary" %}Primary key{% else %}{{ c.kind|capfirst }}{% endif %}</td>
+                  <td><code>({{ c.body }}){% if c.references %} → {{ c.references }}{% if c.on_delete %} ON DELETE {{ c.on_delete }}{% endif %}{% endif %}</code></td>
+                  <td class="structure-table__actions"><button type="submit" class="button button--small" name="do" value="undo constraint {{ forloop.counter0 }}">Undo<span class="visually-hidden"> adding a constraint on {{ c.body }}</span></button></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="muted">No constraints.</p>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if info.referenced_by %}
+    <section aria-labelledby="referenced-title">
+      <div class="section-head"><h2 id="referenced-title">Referred to by <span class="count">{{ info.referenced_by|length }}</span></h2></div>
+      <ul class="structure__refs">
+        {% for k in info.referenced_by %}
+          <li><a href="{% url 'structure:structure' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ k.schema|urlencode }}&amp;table={{ k.table|urlencode }}">{% if k.schema != rel.schema %}{{ k.schema }}.{% endif %}{{ k.table }}</a> <span class="muted">({{ k.columns|join:", " }})</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</form>
+
+{% if changes %}
+  {# Its own form, so Return in the confirmation box applies the changes. #}
+  <form class="structure-preview" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#structure" hx-swap="outerHTML" aria-labelledby="preview-title">
+    {% csrf_token %}
+    <input type="hidden" name="changes" value="{{ changes_json }}">
+    <input type="hidden" name="digest" value="{{ digest }}">
+    <h2 id="preview-title" role="status" tabindex="-1">{{ changes|length }} change{{ changes|length|pluralize }} not applied yet</h2>
+    {% if errors %}<div class="notice notice--error" role="alert">{% for line in errors %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+    {% if statements %}
+      {% include "structure/_sql_list.html" %}
+      <p class="helptext">Runs in one transaction. If any part fails, nothing changes. The table is locked while it runs.</p>
+      {% if production %}{% include "structure/_confirm_db.html" %}{% endif %}
+    {% endif %}
+    <div class="form__actions">
+      {% if statements %}<button type="submit" class="button {% if production or has_drops %}button--danger{% else %}button--primary{% endif %}" name="do" value="apply">Apply changes</button>{% endif %}
+      <button type="submit" class="button" name="do" value="discard" formnovalidate>Discard</button>
+    </div>
+  </form>
+{% endif %}
+</div>

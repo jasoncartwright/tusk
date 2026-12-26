@@ -1,0 +1,13 @@
+{% extends "browser/base.html" %}
+{% block title %}New table · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{% url 'browser:schema' profile.pk %}?{{ target.query }}">{{ target.schema }}</a></li>
+      <li><span aria-current="page">New table</span></li>
+    </ol>
+  </nav>
+  <div class="page-head"><h1>New table in {{ target.schema }}</h1></div>
+  {% include "structure/_create.html" %}
+{% endblock %}

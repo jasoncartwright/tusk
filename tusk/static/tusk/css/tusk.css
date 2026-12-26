@@ -1368,3 +1368,76 @@
   .referenced-by h3 { margin-block: 0 var(--space-1); font-size: 0.8125rem; }
   .referenced-by ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; overflow-wrap: anywhere; }
 }
+
+/* Table pages: Content, Structure and DDL. */
+@layer components {
+  .tabs { display: flex; gap: var(--space-4); margin-inline-start: var(--space-4); }
+  .tabs__item { padding-block: 0.125rem; border-block-end: 2px solid transparent; color: var(--text-muted); font-weight: 500; text-decoration: none; }
+  .tabs__item:hover { color: var(--text); }
+  .tabs__item[aria-current="page"] { border-block-end-color: var(--accent-fill); color: var(--text); font-weight: 600; }
+
+  .structure, .structure__form { display: grid; gap: var(--space-6); min-inline-size: 0; }
+  :is(.structure, .structure__form, .create-table) > * { min-inline-size: 0; }
+  .structure .notice p + p { margin-block-start: var(--space-1); }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-end: var(--space-2); }
+  .section-head h2 { margin-inline-end: var(--space-2); }
+  .section-head__end { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
+  .create-table__columns { min-inline-size: 0; }
+  .button--danger:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 85%, black); }
+  .structure-preview h2:focus { outline: none; }
+  .button--danger-quiet { color: var(--danger); }
+  .table-scroll { position: relative; overflow-x: auto; } /* positioned, so hidden labels scroll with it */
+  .structure-table { max-inline-size: none; font-size: 0.8125rem; }
+  .structure-table :is(th, td) { padding-block: 0.375rem; vertical-align: baseline; }
+  .structure-table tbody th { font-weight: 500; }
+  .structure-table code { overflow-wrap: anywhere; }
+  .structure-table__comment { min-inline-size: 8rem; color: var(--text-muted); }
+  .structure-table__actions { white-space: nowrap; text-align: end !important; }
+  .structure-table tr.is-staged > * { background: var(--cell-changed); }
+  .structure-table tr.is-staged > :first-child { box-shadow: inset 3px 0 0 var(--cell-changed-edge); }
+  .structure-table .is-new { color: var(--text); font-weight: 600; }
+  .structure-table tr.is-dropped > * { background: var(--row-deleted); }
+  .structure-table tr.is-dropped > :not(.structure-table__actions) { color: var(--text-muted); text-decoration: line-through; }
+  .structure-table [aria-pressed="true"] { border-color: var(--danger); background: var(--danger); color: var(--danger-on); }
+  .badge--staged { border-color: var(--cell-changed-edge); }
+  .staged-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-inline-start: 3px solid var(--cell-changed-edge); background: var(--cell-changed); }
+  .structure__refs { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+
+  .structure-preview {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--cell-changed-edge);
+    border-inline-start-width: 3px;
+    background: var(--edit-bar-bg);
+  }
+  .structure-preview .helptext { color: var(--text-muted); font-size: 0.75rem; }
+  .field--confirm { max-inline-size: 28rem; }
+  /* Staged changes stay in view at the bottom of the page. */
+  @media (width >= 48rem) and (height >= 40rem) {
+    .structure > .structure-preview { position: sticky; inset-block-end: calc(-1 * var(--space-4)); z-index: 2; }
+    .structure > .structure-preview .sql-preview { max-block-size: 22dvh; }
+  }
+
+  .structure-dialog { inline-size: min(32rem, calc(100vw - 2rem)); }
+  .field .sql-input, .structure-table .sql-input { font-family: var(--font-mono); font-size: 0.75rem; }
+  .create-table__columns { display: grid; gap: var(--space-2); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+  .create-table__columns legend { padding: 0; font-weight: 600; }
+  .create-table__columns .button { justify-self: start; }
+  .create-table input:is([type="text"], :not([type])) {
+    inline-size: 100%;
+    min-inline-size: 7rem;
+    min-block-size: var(--control-height);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+  }
+  .create-table input[aria-invalid="true"] { border-color: var(--danger); }
+  .create-table__check input { inline-size: 1rem; block-size: 1rem; accent-color: var(--accent-fill); }
+  .create-table .errorlist { margin: 0; padding: 0; list-style: none; color: var(--danger); font-size: 0.75rem; }
+  .create-table > .form__grid { max-inline-size: 48rem; }
+
+  .ddl { margin-block-start: var(--space-3); }
+  .ddl__text { max-block-size: none; margin-block-start: var(--space-2); padding: var(--space-3); }
+}

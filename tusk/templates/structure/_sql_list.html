@@ -1,0 +1,3 @@
+<ol class="sql-preview" aria-label="SQL to run">
+  {% for text in statements %}<li{% if forloop.counter0 == failed %} class="sql-preview__failed" aria-current="step"{% endif %}><pre><code>{{ text }}</code></pre></li>{% endfor %}
+</ol>

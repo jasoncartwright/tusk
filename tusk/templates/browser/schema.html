@@ -8,7 +8,10 @@
       <li><span aria-current="page">{{ target.schema }}</span></li>
     </ol>
   </nav>
-  <h1>{{ target.schema }}</h1>
+  <div class="page-head">
+    <h1>{{ target.schema }}</h1>
+    {% if not profile.read_only %}<a class="button" href="{% url 'structure:create' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ target.schema|urlencode }}">New table</a>{% endif %}
+  </div>
   {% for g in groups %}
     <section class="object-group" aria-labelledby="group-{{ g.id }}">
       <h2 id="group-{{ g.id }}">{{ g.heading }} <span class="count">{{ g.objects|length }}</span></h2>
@@ -17,6 +20,8 @@
           <li>
             {% if o.browsable %}
               <a href="{% url 'browser:table' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ o.schema|urlencode }}&amp;table={{ o.name|urlencode }}">{{ o.name }}</a>
+            {% elif o.has_ddl %}
+              <a href="{% url 'structure:object' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ o.schema|urlencode }}&amp;kind={{ o.kind|urlencode }}&amp;name={{ o.name|urlencode }}{% if o.arguments %}&amp;args={{ o.arguments|urlencode }}{% endif %}">{{ o.name }}{% if g.id == "functions" %}<span class="muted">({{ o.arguments }})</span>{% endif %}</a>
             {% else %}
               <span>{{ o.name }}{% if g.id == "functions" %}<span class="muted">({{ o.arguments }})</span>{% endif %}</span>
             {% endif %}

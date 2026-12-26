@@ -1,0 +1,30 @@
+{% extends "browser/base.html" %}
+{% load humanize_tusk %}
+{% block title %}Drop {{ rel.name }}? · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ rel.schema|urlencode }}">{{ rel.schema }}</a></li>
+      <li><a href="{% url 'structure:structure' profile.pk %}?{{ target.query }}">{{ rel.name }}</a></li>
+      <li><span aria-current="page">Drop</span></li>
+    </ol>
+  </nav>
+  <section class="panel">
+    <h1>Drop {{ rel.name }}?</h1>
+    {% if errors %}<div class="notice notice--error" role="alert">{% for line in errors %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+    <p>This deletes the table{% if rel.estimate %} and about {{ rel.estimate|rows }}{% else %} and all its rows{% endif %}. It can't be undone.</p>
+    {% if cascade %}<p><strong>CASCADE also drops everything listed above</strong>, such as views and foreign keys in other tables, and whatever depends on those.</p>{% endif %}
+    <form class="form" method="post" action="{% url 'structure:drop' profile.pk %}?{{ target.query }}">
+      {% csrf_token %}
+      <input type="hidden" name="digest" value="{{ digest }}">
+      {% if cascade %}<input type="hidden" name="cascade" value="1">{% endif %}
+      {% include "structure/_sql_list.html" %}
+      {% if production %}{% include "structure/_confirm_db.html" %}{% endif %}
+      <div class="form__actions">
+        <button type="submit" class="button button--danger">{% if cascade %}Drop it and everything that depends on it{% else %}Drop table{% endif %}</button>
+        <a class="button" href="{% url 'structure:structure' profile.pk %}?{{ target.query }}">Keep it</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

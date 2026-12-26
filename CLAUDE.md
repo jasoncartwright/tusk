@@ -65,6 +65,12 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   `%`) instead of `sql.Identifier`, never put user text in `sql.Literal`, and
   always pass a parameter list, even `[]`. Plain `sql.Identifier` is only for
   SQL shown to the user (exports, previews).
+- **The one exception is DDL**, which can't take parameters.
+  `core/pg/structure.py` composes it with `Identifier` and `Literal`, shows
+  that text, and runs exactly the same text through `compose.user_sql` with
+  `[]` and `binary=True` (the extended protocol, so Postgres refuses a second
+  command). SQL the user types into a field, such as a type or a default, must
+  go through `structure.fragment`.
 - Browse queries run in a `READ ONLY` transaction (`browse.read_only`); the
   raw WHERE box is the user's own SQL and relies on that.
 - **Secrets** (passwords, SSH keys) are stored with
@@ -117,8 +123,15 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   Node at runtime). The editor glue is hand-written in
   `static/tusk/js/editor.js`. CodeMirror injects unlayered styles, so CSS
   that overrides it sits outside the cascade layers in `tusk.css`.
-- Future apps from the plan: `structure`.
-  Every user-owned model gets an `owner` foreign key, even though v1 has one
+- `tusk/structure/`: the Structure and DDL pages, New table and Drop table
+  (async views). `core/pg/ddl.py` reads indexes and constraints and writes the
+  `CREATE` text; `core/pg/structure.py` turns a set of staged changes into
+  statements and applies them in one transaction. Staged changes travel as JSON
+  in the page's hidden `changes` field, so they are checked again on every
+  request; nothing runs until Apply, which re-plans and must match the
+  previewed digest. Only a table's owner can change it, and read-only profiles
+  never can. Views, functions, types and sequences are shown, not edited.
+- Every user-owned model gets an `owner` foreign key, even though v1 has one
   user.
 
 ## Commands

@@ -113,6 +113,19 @@
     for (const box of table.querySelectorAll('input[name="key"]')) box.checked = all.checked;
   });
 
+  // Copy buttons for a block of text (the DDL pages).
+  for (const button of document.querySelectorAll("button[data-copy-text]")) {
+    if (!navigator.clipboard) break;
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const status = button.nextElementSibling;
+      navigator.clipboard.writeText(document.getElementById(button.dataset.copyText).textContent).then(
+        () => { status.textContent = "Copied."; },
+        () => { status.textContent = "Couldn't copy."; },
+      );
+    });
+  }
+
   // Copy selected rows to the clipboard. The buttons are ordinary submit
   // buttons, so without JavaScript they download the same text instead.
   document.addEventListener("click", (event) => {
@@ -342,10 +355,13 @@
     event.preventDefault();
     const items = [];
     if (item.matches("a[href]")) {
-      const editor = new URL(item.href);
-      editor.pathname = editor.pathname.replace(/\/table\/$/, "/sql/");
       items.push({ label: "Open", action: () => { location.href = item.href; } });
-      items.push({ label: "Open in SQL editor", action: () => { location.href = editor.pathname + editor.search; } });
+      const open = new URL(item.href);
+      if (open.pathname.endsWith("/table/")) {
+        const page = (name) => open.pathname.replace(/\/table\/$/, `/${name}/`) + open.search;
+        items.push({ label: "Open structure", action: () => { location.href = page("structure"); } });
+        items.push({ label: "Open in SQL editor", action: () => { location.href = page("sql"); } });
+      }
       items.push("-");
     }
     items.push({ label: "Copy name", action: () => navigator.clipboard?.writeText(name) });
