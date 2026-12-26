@@ -65,6 +65,7 @@
       {% elif rel.kind == "r" or rel.kind == "p" %}
         <p class="grid-toolbar__note muted">{{ not_editable_reason }}</p>
       {% endif %}
+      {% if not profile.read_only and rel.kind == "r" or not profile.read_only and rel.kind == "p" %}<a class="button" href="{% url 'importer:import' profile.pk %}?{{ target.query }}">Import CSV</a>{% endif %}
       <button type="button" class="button" popovertarget="export-menu">Export</button>
       <div id="export-menu" class="menu menu--export" popover>
         <p class="menu__label">All {% if query.is_filtered %}matching {% endif %}rows</p>

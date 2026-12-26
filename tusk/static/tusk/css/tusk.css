@@ -485,6 +485,7 @@
     gap: var(--space-2) var(--space-4);
     margin-block-end: var(--space-3);
   }
+  .page-head__actions { display: flex; gap: var(--space-2); }
   .page-head--table { justify-content: flex-start; align-items: center; margin-block-end: var(--space-2); }
   .muted { color: var(--text-muted); }
   .table-comment { color: var(--text-muted); margin-block-end: var(--space-3); max-inline-size: 70ch; }
@@ -1448,6 +1449,13 @@
   .create-table__check input { inline-size: 1rem; block-size: 1rem; accent-color: var(--accent-fill); }
   .create-table .errorlist { margin: 0; padding: 0; list-style: none; color: var(--danger); font-size: 0.75rem; }
   .create-table > .form__grid { max-inline-size: 48rem; }
+  .create-table select { min-block-size: var(--control-height); }
+  .import-form > .fieldset, .import-columns > .form__grid { max-inline-size: 48rem; }
+  .import-form > *, .import-columns > *, .import-preview > * { min-inline-size: 0; }
+  .import-columns, .import-preview { display: grid; gap: var(--space-4); }
+  #import-errors:empty { display: none; }
+  .import-notice { margin-block-end: var(--space-4); max-inline-size: 48rem; }
+  .import-samples > span { display: block; max-inline-size: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.75rem; }
 
   .ddl { margin-block-start: var(--space-3); }
   .ddl__text { max-block-size: none; margin-block-start: var(--space-2); padding: var(--space-3); }

@@ -10,7 +10,12 @@
   </nav>
   <div class="page-head">
     <h1>{{ target.schema }}</h1>
-    {% if not profile.read_only %}<a class="button" href="{% url 'structure:create' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ target.schema|urlencode }}">New table</a>{% endif %}
+    {% if not profile.read_only %}
+      <div class="page-head__actions">
+        <a class="button" href="{% url 'importer:import' profile.pk %}?{{ target.query }}">Import CSV</a>
+        <a class="button" href="{% url 'structure:create' profile.pk %}?{{ target.query }}">New table</a>
+      </div>
+    {% endif %}
   </div>
   {% for g in groups %}
     <section class="object-group" aria-labelledby="group-{{ g.id }}">
