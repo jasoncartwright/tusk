@@ -37,6 +37,11 @@
     }
     for (const [r, cells] of rows.entries()) {
       cells.forEach((td, c) => { td.dataset.r = r; td.dataset.col = c; });
+      // One Tab stop for the whole grid: Cmd/Ctrl+Return follows the link.
+      for (const td of cells) {
+        const link = td.querySelector(":scope > a.fk");
+        if (link) link.tabIndex = -1;
+      }
     }
     grid.classList.add("grid--js");
     anchor = head = null;
@@ -197,6 +202,33 @@
     navigator.clipboard?.writeText(text).then(() => copied(cut), () => announce("Couldn't copy."));
   }
 
+  // --- Foreign keys --------------------------------------------------------------
+
+  // The link to the row a cell refers to. Not while the cell has a staged
+  // change: the link still points at the original value.
+  function followLink(td) {
+    return td.classList.contains("is-changed") ? null : td.querySelector(":scope > a.fk");
+  }
+
+  // Leaving through a link notes the cell and scroll position in this history
+  // entry, so going back lands where you were.
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.(".grid a.fk");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const scroller = link.closest(".grid-scroll");
+    const place = { ...pos(link.closest("td")), top: scroller.scrollTop, left: scroller.scrollLeft };
+    history.replaceState({ ...history.state, tuskGrid: place }, "");
+  });
+
+  function returnToPlace() {
+    const place = history.state?.tuskGrid;
+    if (!place || performance.getEntriesByType("navigation")[0]?.type !== "back_forward") return;
+    const td = cellAt(place.r, place.c);
+    if (!td) return;
+    td.closest(".grid-scroll").scrollTo(place.left, place.top);
+    activate(td);
+  }
+
   // --- Opening a row's details (Quick Look) -------------------------------------
 
   function openDetails(td) {
@@ -212,6 +244,7 @@
     if (event.button !== 0) return;
     const td = event.target.closest?.(DATA_CELL);
     if (!td || !gridOf(td) || td.classList.contains("is-editing")) return;
+    if (event.target.closest("a.fk")) return; // a link, not a selection
     load(gridOf(td));
     if (event.detail > 1) return; // a double click edits (grid-edit.js)
     event.preventDefault(); // no text selection; focus is set by activate()
@@ -307,6 +340,12 @@
           else td.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
         }
         return;
+      case "Enter":
+        if (mod && !event.shiftKey && !event.altKey) {
+          const link = followLink(td);
+          if (link) { event.preventDefault(); link.click(); }
+        }
+        return;
       case "a": case "A":
         if (mod && !event.shiftKey && !event.altKey) {
           event.preventDefault();
@@ -397,6 +436,14 @@
       { label: "Copy", shortcut: isMac ? "⌘C" : "Ctrl+C", action: () => copySelection(false) },
       { label: "Copy with column names", shortcut: isMac ? "⌥⌘C" : "Ctrl+Alt+C", action: () => copySelection(true) },
     ];
+    const follow = single && followLink(td);
+    if (follow) {
+      items.unshift({
+        label: follow.getAttribute("aria-label"),
+        shortcut: isMac ? "⌘↩" : "Ctrl+Return",
+        action: () => follow.click(),
+      }, "-");
+    }
     const rowsInBox = selectedRows();
     const keyed = rowsInBox.filter((tr) => tr.querySelector('input[name="key"]'));
     if (isBrowse() && keyed.length && document.querySelector("button[data-copy-format=sql]")) {
@@ -520,6 +567,7 @@
 
   document.addEventListener("htmx:load", (event) => init(event.target));
   init(document);
+  returnToPlace();
 
   Tusk.grid = {
     activate: (td, options) => activate(td, options),

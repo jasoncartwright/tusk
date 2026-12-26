@@ -17,8 +17,17 @@
           {% else %}<pre class="value">{{ f.cell.value }}</pre>{% endif %}
           {% if f.bytes is not None %}<p class="muted">{{ f.bytes }} bytes, shown as hex.</p>{% endif %}
           {% if f.cell.truncated %}<p class="muted">Showing the first {{ limit }} characters.</p>{% endif %}
+          {% for link in f.links %}<p class="row-field__link"><a href="{{ link.url }}">Go to {{ link.table }}</a> <span class="muted">where {{ link.condition }}</span></p>{% endfor %}
         </dd>
       </div>
     {% endfor %}
   </dl>
+  {% if referenced_by %}
+    <section class="referenced-by" aria-labelledby="referenced-by-title">
+      <h3 id="referenced-by-title">Rows that refer to this one</h3>
+      <ul>
+        {% for link in referenced_by %}<li><a href="{{ link.url }}">{{ link.table }}</a> <span class="muted">where {{ link.condition }}</span></li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
 </div>

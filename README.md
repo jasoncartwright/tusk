@@ -13,7 +13,7 @@ person and works with Postgres 14 to 18.
 
 - **Browse** databases, schemas, tables, views, functions and more. Sort,
   filter or type a `WHERE` clause, and export as CSV, TSV, JSON or SQL
-  `INSERT`s.
+  `INSERT`s. Follow a foreign key to the row it refers to, and back.
 - **Edit rows** in the grid like a spreadsheet, including copy and paste.
   Changes wait until you review the exact SQL, then save in one transaction.
 - **Run SQL** with highlighting, autocomplete, several result sets, cancel,

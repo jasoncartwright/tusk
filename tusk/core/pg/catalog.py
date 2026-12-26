@@ -391,6 +391,72 @@ async def get_relation(conn: psycopg.AsyncConnection, schema: str, name: str) ->
 
 
 @dataclass(frozen=True)
+class ForeignKey:
+    name: str
+    schema: str
+    table: str
+    columns: tuple[str, ...]
+    ref_schema: str
+    ref_table: str
+    ref_columns: tuple[str, ...]
+
+
+# A key to or from a partitioned table also has a row per partition. Those
+# repeat the key as seen from one side, so they're left out.
+_FOREIGN_KEYS_SQL = """
+SELECT c.conname, n.nspname, t.relname,
+       ARRAY(SELECT a.attname::text
+             FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+             ORDER BY k.ord),
+       rn.nspname, rt.relname,
+       ARRAY(SELECT a.attname::text
+             FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, ord)
+             JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum
+             ORDER BY k.ord)
+FROM pg_constraint c
+JOIN pg_class t ON t.oid = c.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = c.confrelid
+JOIN pg_namespace rn ON rn.oid = rt.relnamespace
+WHERE c.contype = 'f'
+  AND ((%(outgoing)s AND c.conrelid = %(oid)s
+        AND NOT EXISTS (SELECT 1 FROM pg_constraint p
+                        WHERE p.oid = c.conparentid AND p.conrelid = c.conrelid))
+    OR (NOT %(outgoing)s AND c.confrelid = %(oid)s
+        AND NOT EXISTS (SELECT 1 FROM pg_constraint p
+                        WHERE p.oid = c.conparentid AND p.confrelid = c.confrelid)))
+ORDER BY n.nspname, t.relname, c.conname
+"""
+
+
+async def _keys(conn: psycopg.AsyncConnection, oid: int, *, outgoing: bool) -> list[ForeignKey]:
+    cur = await conn.execute(_FOREIGN_KEYS_SQL, {"oid": oid, "outgoing": outgoing})
+    return [
+        ForeignKey(name, schema, table, tuple(columns), ref_schema, ref_table, tuple(ref_columns))
+        for (
+            name,
+            schema,
+            table,
+            columns,
+            ref_schema,
+            ref_table,
+            ref_columns,
+        ) in await cur.fetchall()
+    ]
+
+
+async def foreign_keys(conn: psycopg.AsyncConnection, oid: int) -> list[ForeignKey]:
+    """The foreign keys a table holds."""
+    return await _keys(conn, oid, outgoing=True)
+
+
+async def referencing_keys(conn: psycopg.AsyncConnection, oid: int) -> list[ForeignKey]:
+    """The foreign keys, in any table, that point at this one."""
+    return await _keys(conn, oid, outgoing=False)
+
+
+@dataclass(frozen=True)
 class CompletionData:
     """Names for the editor's autocomplete."""
 

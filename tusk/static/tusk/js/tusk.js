@@ -67,7 +67,7 @@
     if (!link || event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.target || link.hasAttribute("download") || link.origin !== location.origin) return;
-    if (link.closest("[hx-boost=true]") || link.hasAttribute("hx-get")) return;
+    if (link.closest("[hx-boost]")?.getAttribute("hx-boost") === "true" || link.hasAttribute("hx-get")) return;
     if (link.hash && link.pathname === location.pathname && link.search === location.search) return;
     busy(true);
   });
@@ -77,6 +77,23 @@
         && !form.closest("[hx-boost=true]") && form.method !== "dialog") busy(true);
   });
   window.addEventListener("pageshow", () => { inFlight = 0; busy(false); });
+
+  // "Back to <table>", after following a foreign key. If the page before this
+  // one is that table, really go back, to the same cell and scroll position
+  // (grid.js). Otherwise (a new tab, or after paging here) the link opens it.
+  let moved = false;
+  document.addEventListener("htmx:pushedIntoHistory", () => { moved = true; });
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[data-back]");
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (moved || history.length < 2 || !document.referrer) return;
+    const from = new URL(document.referrer);
+    const to = new URL(link.href);
+    const same = (name) => from.searchParams.get(name) === to.searchParams.get(name);
+    if (from.origin !== to.origin || from.pathname !== to.pathname || !same("schema") || !same("table")) return;
+    event.preventDefault();
+    history.back();
+  });
 
   // Shift-click in a grid would otherwise select page text across rows.
   document.addEventListener("mousedown", (event) => {

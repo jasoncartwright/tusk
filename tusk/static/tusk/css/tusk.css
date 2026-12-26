@@ -1355,3 +1355,16 @@
   .row-form__actions { position: sticky; inset-block-end: calc(var(--space-6) * -1); margin-block-end: calc(var(--space-6) * -1); padding-block: var(--space-3) var(--space-4); background: var(--surface); }
 }
 
+
+/* Foreign keys: an arrow after the value opens the row it refers to. The link
+   has no text of its own, so a cell's text is still just its value. */
+@layer components {
+  .fk { margin-inline-start: var(--space-1); color: var(--accent); text-decoration: none; cursor: pointer; }
+  .fk::after { content: "↗"; content: "↗" / ""; }
+  .fk:hover::after { text-decoration: underline; }
+  .grid tbody :is(td.is-changed, td.is-editing, tr.is-deleted td) > .fk { display: none; }
+  .back-link { margin-block-end: var(--space-1); font-size: 0.8125rem; }
+  .row-field__link { font-size: 0.8125rem; overflow-wrap: anywhere; }
+  .referenced-by h3 { margin-block: 0 var(--space-1); font-size: 0.8125rem; }
+  .referenced-by ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; overflow-wrap: anywhere; }
+}

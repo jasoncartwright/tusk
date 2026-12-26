@@ -71,9 +71,13 @@
       el.textContent = text;
       return el;
     };
+    // A foreign key's link stays with the cell. CSS hides it while the value is
+    // changed, because it still points at the original row.
+    const link = td.querySelector(":scope > a.fk");
     if (value === null) td.replaceChildren(span("null", "NULL"));
     else if (value === "") td.replaceChildren(span("empty", "empty"));
     else td.replaceChildren(value.length > DISPLAY_LIMIT ? value.slice(0, DISPLAY_LIMIT - 1) + "…" : value);
+    if (link) td.append(link);
     if (value !== null && value.length > DISPLAY_LIMIT) td.dataset.v = value;
     else delete td.dataset.v;
   }
@@ -305,7 +309,7 @@
 
     const td = event.target.closest?.(".grid tbody td[data-c]");
     if (!td || !isActive(td)) return;
-    if (event.key === "Enter" || event.key === "F2") {
+    if ((event.key === "Enter" && !mod) || event.key === "F2") {
       event.preventDefault();
       startEdit(td);
     } else if ((event.key === "Delete" || event.key === "Backspace") && !mod) {
