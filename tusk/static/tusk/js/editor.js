@@ -144,25 +144,57 @@
   // --- The editor (CodeMirror, or the textarea as a fallback) ----------------
 
   const draftKey = page.dataset.draftKey;
+  // The tab's text as the server has it. A draft is kept only while the editor
+  // differs from it, so a draft means there's something to lose.
+  let original = textarea.value;
   const drafts = {
-    get() { try { return localStorage.getItem(draftKey); } catch { return null; } },
+    get() {
+      try {
+        const draft = localStorage.getItem(draftKey);
+        if (draft !== null || original) return draft;
+        // From before there were tabs: the first empty tab takes it over.
+        const old = localStorage.getItem(page.dataset.oldDraftKey);
+        if (old !== null) {
+          localStorage.setItem(draftKey, old);
+          localStorage.removeItem(page.dataset.oldDraftKey);
+        }
+        return old;
+      } catch { return null; }
+    },
     set(value) {
       try {
-        if (value) localStorage.setItem(draftKey, value);
+        if (value !== original) localStorage.setItem(draftKey, value);
         else localStorage.removeItem(draftKey);
       } catch { /* storage unavailable: drafts are a convenience */ }
     },
   };
-  if (!page.hasAttribute("data-from-server") && !textarea.value) {
+  if (!page.hasAttribute("data-from-server")) {
     const draft = drafts.get();
-    if (draft) textarea.value = draft;
+    if (draft !== null) textarea.value = draft;
+  } else {
+    original = "";
   }
 
   let draftTimer = 0;
+  let closing = false;
+  const saveDraft = () => {
+    clearTimeout(draftTimer);
+    if (!closing) drafts.set(editor.text());
+  };
   const saveDraftSoon = () => {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => drafts.set(editor.text()), 400);
+    draftTimer = setTimeout(saveDraft, 400);
   };
+  // Before leaving the page, and before tusk.js looks for a draft.
+  window.addEventListener("pagehide", saveDraft);
+  document.addEventListener("tusk:before-close-tab", saveDraft);
+  document.addEventListener("tusk:close-tab", (event) => {
+    if (event.detail.draftKey === draftKey) closing = true;
+  });
+  document.body.addEventListener("tusk:query-saved", () => {
+    original = editor.text();
+    saveDraft();
+  });
 
   const editor = CM ? makeCodeMirror() : makeTextarea();
 
@@ -424,26 +456,20 @@
     }
   });
 
-  // --- Loading saved queries and history into the editor ----------------------
+  // --- History ---------------------------------------------------------------
+  // An empty editor takes the query; otherwise the link opens it in a new tab.
 
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[data-load-url]");
     if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (editor.text().trim()) return;
     event.preventDefault();
     fetch(link.dataset.loadUrl, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then((response) => {
         if (!response.ok || !response.headers.get("content-type")?.includes("json")) throw new Error();
         return response.json();
       })
-      .then((data) => {
-        editor.setText(data.sql);
-        const savedId = document.getElementById("saved-id");
-        const name = document.getElementById("save-name");
-        const summary = document.querySelector("#save-query > summary");
-        if (savedId) savedId.value = data.id ? String(data.id) : "";
-        if (name) name.value = data.name || "";
-        if (summary) summary.textContent = data.id ? `Save changes to “${data.name}”` : "Save query";
-      })
+      .then((data) => editor.setText(data.sql))
       .catch(() => { window.location.href = link.href; });
   });
 

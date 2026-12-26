@@ -34,6 +34,7 @@ from tusk.connections import services
 from tusk.core.pg import catalog, ddl
 from tusk.core.pg import structure as pg
 from tusk.core.pg.structure import Changes, Drop, StructureError
+from tusk.tabs import services as open_tabs
 
 from . import forms
 
@@ -267,6 +268,8 @@ class _Page:
             self.request, f"{count} {'change' if count == 1 else 'changes'} applied to {name}."
         )
         after = Target(target.profile, target.db, target.schema, name)
+        if name != target.table:
+            await open_tabs.forget_table(await self.request.auser(), target)
         return _redirect(self.request, after.url("structure:structure"))
 
     # Rendering
@@ -536,6 +539,7 @@ async def drop_table(request, target: Target):
                         statements = pg.texts(conn, pg.plan_drop(info, cascade=True))
                 else:
                     messages.success(request, f"Table {rel.name} dropped.")
+                    await open_tabs.forget_table(await request.auser(), target)
                     parent = Target(target.profile, target.db, target.schema)
                     return HttpResponseRedirect(parent.url("browser:schema"))
         context |= {

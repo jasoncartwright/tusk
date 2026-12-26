@@ -39,6 +39,7 @@ from tusk.connections import services
 from tusk.connections.models import ConnectionProfile
 from tusk.core.pg import catalog, runner, sqltext
 from tusk.core.pg.editor import EditorKey, SessionBusy, TransactionLost, sessions
+from tusk.tabs import services as open_tabs
 
 from .models import QueryHistory, SavedQuery
 
@@ -82,16 +83,25 @@ def _timeout_ms(raw) -> int:
     return seconds * 1000
 
 
+def _tab_id(request) -> int:
+    return _int(request.GET.get("tab"), 0)
+
+
+def _token_name(target: Target, tab_id: int) -> str:
+    return f"{target.profile.pk}|{target.db}|{tab_id}"
+
+
 async def _editor_key(request, target: Target) -> EditorKey:
-    """This browser session's editor for the profile and database."""
+    """This browser session's connection for the query tab in the URL. Each
+    tab has its own, so a transaction in one doesn't reach into another."""
     user = await request.auser()
     tokens: dict = await request.session.aget(EDITOR_TOKENS, {})
-    name = f"{target.profile.pk}|{target.db}"
+    name = _token_name(target, _tab_id(request))
     token = tokens.get(name)
     if not token:
         token = secrets.token_urlsafe(18)
         tokens[name] = token
-        while len(tokens) > 50:
+        while len(tokens) > 100:
             tokens.pop(next(iter(tokens)))
         await request.session.aset(EDITOR_TOKENS, tokens)
     return EditorKey(user.pk, token)
@@ -102,6 +112,27 @@ def _transaction_state(key: EditorKey, target: Target) -> str:
     if session is None or not session.matches(target.profile.pk, target.profile.version, target.db):
         return "idle"
     return session.state
+
+
+async def open_transactions(request, target: Target, tab_ids: list[int]) -> set[int]:
+    """Which of these query tabs have a transaction open."""
+    user = await request.auser()
+    tokens: dict = await request.session.aget(EDITOR_TOKENS, {})
+    return {
+        tab_id
+        for tab_id in tab_ids
+        if (token := tokens.get(_token_name(target, tab_id)))
+        and _transaction_state(EditorKey(user.pk, token), target) != "idle"
+    }
+
+
+async def close_editor(request, target: Target, tab_id: int) -> None:
+    """Close the connection of a query tab that is being closed."""
+    user = await request.auser()
+    tokens: dict = await request.session.aget(EDITOR_TOKENS, {})
+    if token := tokens.pop(_token_name(target, tab_id), None):
+        await sessions.close(EditorKey(user.pk, token))
+        await request.session.aset(EDITOR_TOKENS, tokens)
 
 
 async def saved_queries_for(user, profile: ConnectionProfile, *, everything: bool = False):
@@ -131,9 +162,9 @@ async def _history(user, target: Target, *, q: str = "", before: int | None = No
     return items[:HISTORY_PAGE], len(items) > HISTORY_PAGE
 
 
-def _urls(target: Target) -> dict:
+def _urls(target: Target, tab_id: int) -> dict:
     pk = target.profile.pk
-    db = urlencode({"db": target.db})
+    db = urlencode({"db": target.db} | ({"tab": tab_id} if tab_id else {}))
     return {
         "editor_url": f"{reverse('sqlrunner:editor', args=[pk])}?{db}",
         "run_url": f"{reverse('sqlrunner:run', args=[pk])}?{db}",
@@ -160,16 +191,18 @@ async def _page_context(request, target: Target, **extra) -> dict:
         "timeout": settings.TUSK_STATEMENT_TIMEOUT_MS // 1000,
         "txn": _transaction_state(key, target),
         "max_rows": settings.TUSK_MAX_ROWS,
-        **_urls(target),
+        **_urls(target, _tab_id(request)),
     }
     context.update(extra)
     return context
 
 
 async def _full_page(request, target: Target, **extra):
+    user = await request.auser()
+    tab = await open_tabs.show_query(user, target, _tab_id(request))
     async with services.connection(target.profile, target.db) as conn:
-        sidebar = await sidebar_context(request, conn, target)
-    context = await _page_context(request, target, sidebar=sidebar, **extra)
+        sidebar = await sidebar_context(request, conn, target, tab=tab)
+    context = await _page_context(request, target, sidebar=sidebar, tab=tab, **extra)
     return TemplateResponse(request, "sqlrunner/editor.html", context)
 
 
@@ -179,18 +212,32 @@ async def _full_page(request, target: Target, **extra):
 @require_GET
 @target_view
 async def editor(request, target: Target):
+    """A query tab. Its address is ``?db=&tab=``; the others open a tab and
+    redirect there, so reloading never opens another."""
     user = await request.auser()
-    text, saved = "", None
+    if tab := await _opened(request, user, target):
+        return redirect(open_tabs.url(target, tab))
+    tab = await open_tabs.show_query(user, target, _tab_id(request))
+    if tab.pk != _tab_id(request):
+        return redirect(open_tabs.url(target, tab))
+    return await _full_page(request, target, sql=tab.text, saved=tab.saved)
+
+
+async def _opened(request, user, target: Target):
+    """The tab for what the link asks to open, if it asks for anything."""
     if saved_id := _int(request.GET.get("saved"), 0):
         saved = await SavedQuery.objects.filter(pk=saved_id, owner=user).afirst()
-        text = saved.sql if saved else ""
-    elif history_id := _int(request.GET.get("history"), 0):
+        return await open_tabs.open_query(user, target, saved=saved) if saved else None
+    if history_id := _int(request.GET.get("history"), 0):
         entry = await QueryHistory.objects.filter(pk=history_id, owner=user).afirst()
-        text = entry.sql if entry else ""
-    elif target.schema and target.table:
+        return await open_tabs.open_query(user, target, sql=entry.sql) if entry else None
+    if target.schema and target.table:
         # "Open in SQL editor" from the sidebar's right-click menu.
         text = sqltext.select_all(target.schema, target.table)
-    return await _full_page(request, target, sql=text, saved=saved, from_server=bool(text))
+        return await open_tabs.open_query(user, target, sql=text)
+    if "new" in request.GET:
+        return await open_tabs.open_query(user, target)
+    return None
 
 
 # --- running -------------------------------------------------------------------
@@ -392,9 +439,11 @@ async def _respond(request, target: Target, text: str, context: dict, *, message
     if message:
         context["outcome"] = Outcome(mode="run", message=message)
     context["txn"] = _transaction_state(await _editor_key(request, target), target)
-    context.update(_urls(target))
+    context.update(_urls(target, _tab_id(request)))
     context["max_rows"] = settings.TUSK_MAX_ROWS
     if request.htmx:
+        tab = await open_tabs.find(await request.auser(), target, _tab_id(request))
+        context["tabs"] = await open_tabs.strip(request, target, tab)
         return TemplateResponse(request, "sqlrunner/_outcome.html", context)
     extra = {k: v for k, v in context.items() if k not in ("target", "profile")}
     return await _full_page(request, target, sql=text, from_server=True, **extra)
@@ -409,7 +458,7 @@ async def cancel(request, target: Target):
         await session.cancel()
     if request.htmx:
         return HttpResponse(status=204)
-    return redirect(_urls(target)["editor_url"])
+    return redirect(_urls(target, _tab_id(request))["editor_url"])
 
 
 @require_POST
@@ -491,7 +540,7 @@ async def history(request, target: Target):
             "history_enabled": settings.TUSK_HISTORY_DAYS > 0,
             "q": q,
             "appending": before is not None,
-            **_urls(target),
+            **_urls(target, _tab_id(request)),
         },
     )
 
@@ -504,16 +553,6 @@ async def history_sql(request, target: Target, hid: int):
     if entry is None:
         return JsonResponse({"error": "Not found."}, status=404)
     return JsonResponse({"sql": entry.sql})
-
-
-@require_GET
-@target_view
-async def saved_sql(request, target: Target, sid: int):
-    user = await request.auser()
-    saved = await SavedQuery.objects.filter(pk=sid, owner=user).afirst()
-    if saved is None:
-        return JsonResponse({"error": "Not found."}, status=404)
-    return JsonResponse({"id": saved.pk, "name": saved.name, "sql": saved.sql})
 
 
 @require_POST
@@ -548,14 +587,20 @@ async def save(request, target: Target):
                 )
         except IntegrityError:
             error = "You already have a saved query with that name."
+    tab = None
+    if tab_id := _tab_id(request):
+        tab = await open_tabs.find(user, target, tab_id)
+    if saved is not None and tab is not None:
+        tab.saved = saved
+        await tab.asave(update_fields=["saved"])
     if not request.htmx:
         if saved is None:
             return await _full_page(
                 request, target, sql=text, from_server=True, save_error=error, save_name=name
             )
-        url = _urls(target)["editor_url"] + f"&saved={saved.pk}"
-        return redirect(url)
-    return TemplateResponse(
+        tab = tab or await open_tabs.open_query(user, target, saved=saved)
+        return redirect(open_tabs.url(target, tab))
+    response = TemplateResponse(
         request,
         "sqlrunner/_saved.html",
         {
@@ -566,9 +611,13 @@ async def save(request, target: Target):
             "save_error": error,
             "save_name": name,
             "oob_save": True,
-            **_urls(target),
+            "tabs": await open_tabs.strip(request, target, tab),
+            **_urls(target, _tab_id(request)),
         },
     )
+    if saved is not None:
+        response["HX-Trigger"] = "tusk:query-saved"
+    return response
 
 
 @require_POST
@@ -577,7 +626,7 @@ async def delete_saved(request, target: Target, sid: int):
     user = await request.auser()
     await SavedQuery.objects.filter(pk=sid, owner=user).adelete()
     if not request.htmx:
-        return redirect(_urls(target)["editor_url"])
+        return redirect(_urls(target, _tab_id(request))["editor_url"])
     return TemplateResponse(
         request,
         "sqlrunner/_saved.html",
@@ -586,6 +635,6 @@ async def delete_saved(request, target: Target, sid: int):
             "profile": target.profile,
             "saved_queries": await saved_queries_for(user, target.profile, everything=True),
             "deleted": True,
-            **_urls(target),
+            **_urls(target, _tab_id(request)),
         },
     )

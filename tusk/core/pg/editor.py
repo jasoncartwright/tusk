@@ -210,6 +210,16 @@ class EditorSessions:
             await oldest.expire()
             del self._items[oldest.key]
 
+    async def close(self, key: EditorKey) -> None:
+        """Close one editor's connection; an open transaction is rolled back."""
+        session = self._items.pop(key, None)
+        if session is None:
+            return
+        if session.running:
+            await session.cancel()
+        if session.loop is asyncio.get_running_loop():
+            await session._close()
+
     async def close_where(self, owner_id: int, profile_id: int | None = None) -> None:
         loop = asyncio.get_running_loop()
         for session in list(self._items.values()):

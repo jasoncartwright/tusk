@@ -416,6 +416,76 @@
     });
   }
 
+  // --- Open tabs ------------------------------------------------------------------
+  const tabLinks = () => [...document.querySelectorAll("#open-tabs .open-tab__link")];
+  const showCurrentTab = () => {
+    const strip = document.querySelector(".open-tabs__list");
+    const tab = strip?.querySelector(".open-tab--current");
+    if (!tab) return;
+    const [outer, inner] = [strip.getBoundingClientRect(), tab.getBoundingClientRect()];
+    if (inner.right > outer.right) strip.scrollLeft += inner.right - outer.right;
+    else if (inner.left < outer.left) strip.scrollLeft -= outer.left - inner.left;
+  };
+  showCurrentTab();
+  document.addEventListener("htmx:load", (event) => { if (event.target.id === "open-tabs") showCurrentTab(); });
+
+  // Ctrl+Shift+[ and ] on every system: browsers keep the usual tab keys.
+  document.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey || !event.shiftKey || event.metaKey || event.altKey) return;
+    const step = { BracketLeft: -1, BracketRight: 1 }[event.code];
+    if (!step || document.querySelector("dialog:modal")) return;
+    const links = tabLinks();
+    if (!links.length) return;
+    event.preventDefault();
+    const at = links.findIndex((link) => link.hasAttribute("aria-current"));
+    const next = at < 0 ? links[step > 0 ? 0 : links.length - 1] : links[(at + step + links.length) % links.length];
+    if (at >= 0 && next === links[at]) return;
+    busy(true);
+    location.href = next.href;
+  });
+
+  // Middle-click closes a tab, as in a browser.
+  document.addEventListener("auxclick", (event) => {
+    const link = event.button === 1 && event.target.closest?.(".open-tab__link");
+    if (!link) return;
+    event.preventDefault();
+    link.closest(".open-tab").querySelector("form").requestSubmit();
+  });
+
+  // Ask before closing a tab with unsaved text or an open transaction. Runs in
+  // the capture phase, before htmx sees the submit.
+  const closeDialog = document.getElementById("close-tab");
+  let closeForm = null;
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!closeDialog || !form.matches("[data-close-tab]")) return;
+    const draftKey = form.dataset.draftKey;
+    if (form !== closeForm) {
+      document.dispatchEvent(new CustomEvent("tusk:before-close-tab"));
+      let draft = null;
+      try { draft = draftKey ? localStorage.getItem(draftKey) : null; } catch { /* private mode */ }
+      const transaction = form.hasAttribute("data-transaction");
+      if (draft?.trim() || transaction) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeForm = form;
+        closeDialog.returnValue = "";
+        closeDialog.querySelector("#close-tab-title").textContent = `Close “${form.dataset.closeTab}”?`;
+        closeDialog.querySelector("[data-close-draft]").hidden = !draft?.trim();
+        closeDialog.querySelector("[data-close-transaction]").hidden = !transaction;
+        closeDialog.showModal();
+        return;
+      }
+    }
+    closeForm = null;
+    document.dispatchEvent(new CustomEvent("tusk:close-tab", { detail: { draftKey } }));
+    try { if (draftKey) localStorage.removeItem(draftKey); } catch { /* private mode */ }
+  }, true);
+  closeDialog?.addEventListener("close", () => {
+    if (closeDialog.returnValue === "close" && closeForm?.isConnected) closeForm.requestSubmit();
+    else closeForm = null;
+  });
+
   // --- Command palette (Cmd/Ctrl+K) and the shortcut sheet (?) ----------------------
   const palette = document.getElementById("palette");
   const shortcuts = document.getElementById("shortcuts");

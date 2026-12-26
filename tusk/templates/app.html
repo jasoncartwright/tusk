@@ -48,6 +48,7 @@
     </nav>
     <div class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="160" aria-valuemax="560" tabindex="0"></div>
     <main id="main" class="content" tabindex="-1">
+      {% block tabs %}{% endblock %}
       {% include "_messages.html" %}
       {% block content %}{% endblock %}
     </main>
@@ -63,6 +64,7 @@
       {% if target %}
         <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}"><span class="palette__label">Browse {{ target.db }}</span><span class="palette__hint">Command</span></li>
         <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}"><span class="palette__label">Open the SQL editor</span><span class="palette__hint">Command</span></li>
+        <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}&amp;new=1"><span class="palette__label">New query tab</span><span class="palette__hint">Command</span></li>
       {% endif %}
       <li role="option" class="palette__option" data-group="Commands" data-action="shortcuts"><span class="palette__label">Show keyboard shortcuts</span><span class="palette__hint">?</span></li>
       <li role="option" class="palette__option" data-group="Commands" data-href="{% url 'connections:list' %}"><span class="palette__label">All connections</span><span class="palette__hint">Command</span></li>
@@ -84,6 +86,7 @@
           <h3>Everywhere</h3>
           <dl class="shortcuts__list">
             <div><dt><kbd data-mod>Ctrl</kbd> <kbd>K</kbd></dt><dd>Go to a table, query or connection</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous or next tab</dd></div>
             <div><dt><kbd>?</kbd></dt><dd>Show these shortcuts</dd></div>
             <div><dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Move through the sidebar; open and close schemas</dd></div>
             <div><dt>Type a name</dt><dd>Jump to it in the sidebar</dd></div>

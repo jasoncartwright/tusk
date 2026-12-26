@@ -1,10 +1,11 @@
 {% extends "browser/base.html" %}
 {% load static %}
-{% block title %}SQL editor · {{ target.db }} · Tusk{% endblock %}
+{% block title %}{{ tab.title }} · {{ target.db }} · Tusk{% endblock %}
 {% block content %}
   <div class="editor-page" id="editor-page"
        data-completions-url="{{ completions_url }}"
-       data-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}"
+       data-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}:{{ tab.pk }}"
+       data-old-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}"
        data-run-url="{{ run_url }}"
        data-save-url="{{ save_url }}"
        {% if from_server %}data-from-server{% endif %}>

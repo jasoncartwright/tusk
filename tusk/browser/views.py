@@ -103,6 +103,10 @@ def target_view(view):
         except psycopg.Error as exc:
             return _error(request, target, services.error_message(exc), status=400)
         except RelationMissing as exc:
+            if target.table:
+                from tusk.tabs import services as open_tabs
+
+                await open_tabs.forget_table(user, target)
             return _error(request, target, str(exc), status=404)
         except BrowseError as exc:
             return _error(request, target, str(exc), status=400)
@@ -144,7 +148,13 @@ def _error(request, target: Target, message: str, status: int):
     )
 
 
-async def sidebar_context(request, conn, target: Target, *, open_schema: str = "") -> dict:
+async def sidebar_context(
+    request, conn, target: Target, *, open_schema: str = "", tab=None, tabs: bool = True
+) -> dict:
+    """What the sidebar and the strip of open tabs show.
+
+    A page about a table opens a tab for it. The query editor passes its own.
+    """
     show_system = bool(await request.session.aget(SHOW_SYSTEM_KEY, False))
     databases = await catalog.list_databases(conn)
     schemas = await catalog.list_schemas(conn, include_system=show_system)
@@ -162,9 +172,13 @@ async def sidebar_context(request, conn, target: Target, *, open_schema: str = "
     if open_schema:
         groups = catalog.group_objects(await catalog.list_objects(conn, [open_schema]))
     from tusk.sqlrunner.views import saved_queries_for
+    from tusk.tabs import services as open_tabs
 
     user = await request.auser()
+    if tabs and tab is None and target.table:
+        tab = await open_tabs.show_table(user, target)
     return {
+        "tabs": await open_tabs.strip(request, target, tab) if tabs else None,
         "databases": databases,
         "schemas": schemas,
         "open_schema": open_schema,
@@ -251,7 +265,7 @@ async def sidebar(request, target: Target):
                 "browser/_sidebar_groups.html",
                 _base(target, groups=catalog.group_objects(objects), schema_name=target.schema),
             )
-        side = await sidebar_context(request, conn, target, open_schema=target.schema)
+        side = await sidebar_context(request, conn, target, open_schema=target.schema, tabs=False)
         results = []
         if q:
             names = [s.name for s in side["schemas"]]

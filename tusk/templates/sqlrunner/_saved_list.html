@@ -4,7 +4,7 @@
   <ul class="saved-list">
     {% for q in saved_queries %}
       <li class="saved-item">
-        <a class="saved-item__name" href="{{ editor_url }}&amp;saved={{ q.pk }}" data-load-url="{% url 'sqlrunner:saved_sql' profile.pk q.pk %}?db={{ target.db|urlencode }}">{{ q.name }}</a>
+        <a class="saved-item__name" href="{{ editor_url }}&amp;saved={{ q.pk }}">{{ q.name }}</a>
         <span class="saved-item__tag muted">{% if not q.profile %}Any connection{% elif q.profile_id != profile.pk %}{{ q.profile.name }}{% endif %}</span>
         <details class="inline-confirm">
           <summary aria-label="Delete {{ q.name }}">Delete</summary>

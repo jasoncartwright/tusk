@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "tusk.structure",
     "tusk.sqlrunner",
     "tusk.importer",
+    "tusk.tabs",
 ]
 
 MIDDLEWARE = [
