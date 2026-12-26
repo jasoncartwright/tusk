@@ -19,6 +19,32 @@
           {% include "_field.html" with field=form.sslmode %}
         </div>
         {% include "_field.html" with field=form.ssl_root_cert %}
+        <details class="form__more"{% if form.ssl_client_cert.value or form.ssl_client_cert.errors or form.ssl_client_key.errors %} open{% endif %}>
+          <summary>Client certificate</summary>
+          <div class="form__more-body">
+            {% include "_field.html" with field=form.ssl_client_cert %}
+            {% include "_field.html" with field=form.ssl_client_key %}
+            {% include "_field.html" with field=form.ssl_client_key_passphrase %}
+          </div>
+        </details>
+      </fieldset>
+      <fieldset class="fieldset fieldset--ssh">
+        <legend>SSH tunnel</legend>
+        {% include "_field.html" with field=form.use_ssh %}
+        <div class="ssh-fields">
+          <div class="form__grid">
+            {% include "_field.html" with field=form.ssh_host %}
+            {% include "_field.html" with field=form.ssh_port %}
+            {% include "_field.html" with field=form.ssh_username %}
+            {% include "_field.html" with field=form.ssh_auth %}
+          </div>
+          <div class="ssh-fields__password">{% include "_field.html" with field=form.ssh_password %}</div>
+          <div class="ssh-fields__key">
+            {% include "_field.html" with field=form.ssh_private_key %}
+            {% include "_field.html" with field=form.ssh_key_passphrase %}
+          </div>
+          {{ form.ssh_host_key }}
+        </div>
       </fieldset>
       <fieldset class="fieldset">
         <legend>Sign-in</legend>

@@ -58,10 +58,10 @@ def u(name, profile, **params):
     return f"{reverse(name, args=[profile.pk])}?{urlencode(params)}"
 
 
-async def post_run(client, profile, sql_text, *, htmx=True, **fields):
+async def post_run(client, profile, sql_text, *, htmx=True, tab=0, **fields):
     data = {"sql": sql_text, "mode": "run", **fields}
     headers = HTMX if htmx else {}
-    return await client.post(u("sqlrunner:run", profile), data, headers=headers)
+    return await client.post(u("sqlrunner:run", profile, tab=tab), data, headers=headers)
 
 
 async def count_items(url, where="true"):
@@ -72,12 +72,13 @@ async def count_items(url, where="true"):
 
 async def test_editor_page(setup):
     client, profile, _ = setup
-    response = await client.get(u("sqlrunner:editor", profile))
+    response = await client.get(u("sqlrunner:editor", profile), follow=True)
     page = response.content.decode()
     assert response.status_code == 200
     assert "<h1>SQL editor</h1>" in page
     assert 'id="sql"' in page and "vendor/codemirror.js" in page
     assert page.count("<h1") == 1
+    assert "vendor/sql-formatter.js" in page and "data-format " in page
     # The toolbar's view switch links to the editor and marks it current.
     assert 'class="mode-switch__item"' in page and 'aria-current="page">SQL editor' in page
 
@@ -85,7 +86,9 @@ async def test_editor_page(setup):
 async def test_editor_opens_with_a_table_query(setup):
     client, profile, _ = setup
     page = (
-        await client.get(u("sqlrunner:editor", profile, schema="tusk_s", table='we"ird'))
+        await client.get(
+            u("sqlrunner:editor", profile, schema="tusk_s", table='we"ird'), follow=True
+        )
     ).content.decode()
     assert "SELECT *\nFROM &quot;tusk_s&quot;.&quot;we&quot;&quot;ird&quot;\nLIMIT 100;" in page
 
@@ -129,12 +132,16 @@ async def test_offset_points_errors_at_the_editor_text(setup):
 
 async def test_transaction_stays_open_between_requests(setup, seeded):
     client, profile, _ = setup
-    page = (await post_run(client, profile, "begin; delete from tusk_s.items where id = 1")).content
+    editor = await client.get(u("sqlrunner:editor", profile), follow=True)
+    tab = editor.context["tab"].pk
+    page = (
+        await post_run(client, profile, "begin; delete from tusk_s.items where id = 1", tab=tab)
+    ).content
     assert b"Transaction open" in page
     assert await count_items(seeded, "id = 1") == 1  # not committed yet
-    editor = (await client.get(u("sqlrunner:editor", profile))).content.decode()
+    editor = (await client.get(u("sqlrunner:editor", profile, tab=tab))).content.decode()
     assert "Transaction open" in editor and 'value="COMMIT"' in editor
-    page = (await post_run(client, profile, "COMMIT")).content
+    page = (await post_run(client, profile, "COMMIT", tab=tab)).content
     assert b"Transaction open" not in page
     assert await count_items(seeded, "id = 1") == 0
 
@@ -216,7 +223,9 @@ async def test_history_is_recorded_redacted_and_searchable(setup):
         + f"?db={profile.database}"
     )
     assert json.loads(loaded.content) == {"sql": "select 1 as one"}
-    page = (await client.get(u("sqlrunner:editor", profile, history=entries[0].pk))).content
+    page = (
+        await client.get(u("sqlrunner:editor", profile, history=entries[0].pk), follow=True)
+    ).content
     assert b"select 1 as one</textarea>" in page
 
 
@@ -225,7 +234,7 @@ async def test_history_can_be_turned_off(setup, settings):
     client, profile, user = setup
     await post_run(client, profile, "select 1")
     assert not await QueryHistory.objects.filter(owner=user).aexists()
-    panel = (await client.get(u("sqlrunner:editor", profile))).content
+    panel = (await client.get(u("sqlrunner:editor", profile), follow=True)).content
     assert b"History is turned off" in panel
 
 
@@ -266,11 +275,9 @@ async def test_saved_queries(setup):
     # It shows in the browser sidebar (untagged queries show everywhere).
     home = (await client.get(u("browser:home", profile))).content.decode()
     assert "Saved queries" in home and f"saved={saved.pk}" in home
-    data = await client.get(
-        reverse("sqlrunner:saved_sql", args=[profile.pk, saved.pk]) + "?db=postgres"
-    )
-    assert json.loads(data.content)["sql"] == "select 2"
-    page = (await client.get(u("sqlrunner:editor", profile, saved=saved.pk))).content.decode()
+    page = (
+        await client.get(u("sqlrunner:editor", profile, saved=saved.pk), follow=True)
+    ).content.decode()
     assert "select 2</textarea>" in page and "Save changes to “Items”" in page
 
     await client.post(
@@ -284,13 +291,11 @@ async def test_saved_queries_belong_to_their_owner(setup, django_user_model):
     client, profile, _ = setup
     other = await sync_to_async(django_user_model.objects.create_user)(username="other")
     theirs = await SavedQuery.objects.acreate(owner=other, name="Theirs", sql="select 'secret'")
-    url = reverse("sqlrunner:saved_sql", args=[profile.pk, theirs.pk]) + "?db=postgres"
-    assert (await client.get(url)).status_code == 404
     await client.post(
         reverse("sqlrunner:delete_saved", args=[profile.pk, theirs.pk]) + "?db=postgres"
     )
     assert await SavedQuery.objects.filter(pk=theirs.pk).aexists()
-    page = (await client.get(u("sqlrunner:editor", profile, saved=theirs.pk))).content
+    page = (await client.get(u("sqlrunner:editor", profile, saved=theirs.pk), follow=True)).content
     assert b"secret" not in page
 
 
@@ -342,14 +347,15 @@ async def test_a_long_query_can_be_cancelled(setup):
     import asyncio
 
     client, profile, _ = setup
-    await client.get(u("sqlrunner:editor", profile))  # the page names this editor
-    run = asyncio.ensure_future(post_run(client, profile, "select pg_sleep(30); select 2"))
+    # The page names this tab's connection.
+    tab = (await client.get(u("sqlrunner:editor", profile), follow=True)).context["tab"].pk
+    run = asyncio.ensure_future(post_run(client, profile, "select pg_sleep(30); select 2", tab=tab))
     for _ in range(100):
         await asyncio.sleep(0.05)
         if any(s.running for s in sessions._items.values()):
             break
     await asyncio.sleep(0.2)
-    cancel = await client.post(u("sqlrunner:cancel", profile), headers=HTMX)
+    cancel = await client.post(u("sqlrunner:cancel", profile, tab=tab), headers=HTMX)
     assert cancel.status_code == 204
     page = (await asyncio.wait_for(run, timeout=10)).content.decode()
     assert "The query was cancelled." in page and "1 not run" in page

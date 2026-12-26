@@ -1,0 +1,14 @@
+{% extends "browser/base.html" %}
+{% block title %}Import CSV · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  {% include "importer/_crumbs.html" %}
+  {% if error %}<p class="notice notice--error import-notice" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url }}" enctype="multipart/form-data" class="form form--narrow">
+    {% csrf_token %}
+    {% include "_field.html" with field=form.file %}
+    <div class="form__actions">
+      <button type="submit" class="button button--primary">Continue</button>
+      <a class="button button--quiet" href="{% if rel %}{% url 'browser:table' profile.pk %}{% else %}{% url 'browser:schema' profile.pk %}{% endif %}?{{ target.query }}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

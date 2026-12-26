@@ -20,3 +20,19 @@
 {% block sidebar %}
   {% if sidebar %}{% include "browser/_sidebar.html" %}{% endif %}
 {% endblock %}
+{% block tabs %}
+  {% if sidebar.tabs %}
+    {% include "tabs/_tabs.html" with tabs=sidebar.tabs %}
+    <dialog id="close-tab" class="dialog" aria-labelledby="close-tab-title" closedby="any">
+      <form method="dialog" class="dialog__body">
+        <h2 id="close-tab-title">Close this tab?</h2>
+        <p data-close-draft>What you typed there isn’t saved, and will be lost.</p>
+        <p data-close-transaction>Its open transaction will be rolled back.</p>
+        <div class="form__actions">
+          <button type="submit" value="close" class="button button--danger">Close tab</button>
+          <button type="submit" value="cancel" class="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

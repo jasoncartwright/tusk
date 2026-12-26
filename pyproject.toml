@@ -7,6 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
+    "asyncssh[bcrypt]>=2.25",
     "cryptography>=46",
     "django>=6.1.4,<6.2",
     "django-htmx>=1.29",

@@ -1,0 +1,77 @@
+{% load humanize_tusk %}
+{# Changing the format reloads the form. Changing a column only refreshes the SQL #}
+{# and the messages, so the reply can't undo what's being typed next. #}
+<form id="import-form" class="form create-table import-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="this" hx-swap="outerHTML show:none" hx-sync="this:replace" hx-disabled-elt="#import-form button">
+  {% csrf_token %}
+  {# Return in any field previews: the first submit button is the default one. #}
+  <button type="submit" name="do" value="preview" class="visually-hidden" tabindex="-1" aria-hidden="true">Update</button>
+  <input type="hidden" name="shape" value="{{ shape }}">
+  <div id="import-errors">{% if errors %}<div class="notice notice--error" role="alert">{% for line in errors %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}</div>
+  <p>
+    <strong>{{ upload.name }}</strong>{% if scan %}
+    <span class="muted">· {% if scan.complete %}{{ scan.rows|rows }}{% else %}more than {{ scan.rows|rows }}{% endif %}, {{ scan.columns|length }} column{{ scan.columns|length|pluralize }}</span>{% endif %}
+    · <a href="{% url 'importer:import' profile.pk %}?{{ target.query }}">Choose another file</a>
+  </p>
+  <fieldset class="fieldset" hx-post="{{ url }}" hx-trigger="change" hx-target="#import-form" hx-include="#import-form" hx-sync="#import-form:replace" hx-disabled-elt="unset">
+    <legend>Format</legend>
+    <div class="form__grid">
+      {% include "_field.html" with field=format_form.delimiter %}
+      {% include "_field.html" with field=format_form.encoding %}
+      {% include "_field.html" with field=format_form.nulls %}
+    </div>
+    {% include "_field.html" with field=format_form.header %}
+  </fieldset>
+  {% if column_forms %}
+  <div class="import-columns" hx-post="{{ url }}" hx-trigger="change" hx-target="#import-preview" hx-select="#import-preview" hx-select-oob="#import-errors" hx-include="#import-form" hx-sync="#import-form:replace" hx-disabled-elt="unset">
+    {% if name_form %}<div class="form__grid">{% include "_field.html" with field=name_form.table %}</div>{% endif %}
+    <fieldset class="create-table__columns">
+      <legend>Columns</legend>
+      {% if not rel %}<p class="helptext muted">Types are a suggestion based on {% if scan.complete %}every row{% else %}the first {{ scan.rows|rows }}{% endif %}. Use text if you're unsure.</p>{% endif %}
+      <div class="table-scroll">
+        <table class="data-table structure-table">
+          <thead><tr>
+            <th scope="col">In the file</th><th scope="col">First values</th>
+            {% if rel %}<th scope="col">Goes to</th>{% else %}<th scope="col">Name</th><th scope="col">Type</th><th scope="col">Primary key</th><th scope="col">Leave out</th>{% endif %}
+          </tr></thead>
+          <tbody>
+            {% for f in column_forms %}
+              {% with n=forloop.counter %}
+                <tr>
+                  <th scope="row">{% if f.source.name %}{{ f.source.name }}{% else %}<span class="muted">No name</span>{% endif %}</th>
+                  <td class="import-samples">{% for v in f.source.samples %}<span>{% if v is None %}<span class="null">NULL</span>{% elif v == "" %}<span class="empty">empty</span>{% else %}{{ v|truncatechars:40 }}{% endif %}</span>{% endfor %}</td>
+                  {% if rel %}
+                    <td>{% include "structure/_cell.html" with field=f.target label="Goes to" %}</td>
+                  {% else %}
+                    <td>{% include "structure/_cell.html" with field=f.name label="Name" %}</td>
+                    <td>{% include "structure/_cell.html" with field=f.type label="Type" %}</td>
+                    <td class="create-table__check">{% include "structure/_cell.html" with field=f.primary_key label="Primary key" %}</td>
+                    <td class="create-table__check">{% include "structure/_cell.html" with field=f.skip label="Leave out" %}</td>
+                  {% endif %}
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if not rel %}<datalist id="type-names">{% for t in type_names %}<option value="{{ t }}"></option>{% endfor %}</datalist>{% endif %}
+    </fieldset>
+  </div>
+  {% endif %}
+  <div id="import-preview" class="import-preview">
+  {% if statements %}
+    <section class="structure-preview" aria-labelledby="preview-title">
+      <h2 id="preview-title">SQL to run</h2>
+      <p class="helptext">In one transaction: if any row is refused, nothing is imported.</p>
+      {% include "structure/_sql_list.html" %}
+      <input type="hidden" name="digest" value="{{ digest }}">
+      {% if production %}{% include "structure/_confirm_db.html" %}{% endif %}
+    </section>
+  {% endif %}
+  </div>
+  {# Outside the preview, so refreshing that can't swallow a click on Import. #}
+  <div class="form__actions">
+    {% if column_forms %}<button type="submit" class="button {% if production %}button--danger{% else %}button--primary{% endif %}" name="do" value="import">Import</button>{% endif %}
+    <button type="submit" class="button" name="do" value="preview" formnovalidate>Update the SQL</button>
+    <a class="button button--quiet" href="{% if rel %}{% url 'browser:table' profile.pk %}{% else %}{% url 'browser:schema' profile.pk %}{% endif %}?{{ target.query }}">Cancel</a>
+  </div>
+</form>

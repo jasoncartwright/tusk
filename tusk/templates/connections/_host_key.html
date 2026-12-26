@@ -1,0 +1,12 @@
+{% if untrusted.changed %}
+  <div class="notice notice--error" role="alert">
+    <p><strong>The SSH server's key has changed.</strong> Someone could be intercepting the connection, or the server may have been reinstalled. Tusk hasn't signed in.</p>
+  </div>
+{% else %}
+  <p class="notice">This is the first time Tusk has seen this SSH server. Check that its key's fingerprint is the one you expect. Tusk hasn't signed in yet.</p>
+{% endif %}
+<dl class="fingerprints">
+  {% if untrusted.changed %}<div><dt>Trusted until now</dt><dd><code>{{ untrusted.trusted_fingerprint }}</code></dd></div>{% endif %}
+  <div><dt>{% if untrusted.changed %}Shown now{% else %}Fingerprint{% endif %}</dt><dd><code>{{ untrusted.fingerprint }}</code></dd></div>
+</dl>
+<p class="muted">On the server, <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> prints it (or the file for another key type).</p>

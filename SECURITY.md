@@ -19,9 +19,12 @@ Fixes go to the `main` branch. Older versions don't get separate fixes.
   run SQL, change anything or read your data.
 - Hostile values in a database: names, comments and rows are never trusted.
 - Someone who gets a copy of Tusk's data volume, but not
-  `FIELD_ENCRYPTION_KEY`. Saved database passwords stay encrypted. Query
+  `FIELD_ENCRYPTION_KEY`. Saved passwords and private keys stay encrypted. Query
   history, saved queries and connection details such as host names are not
   encrypted.
+
+- Someone between Tusk and an SSH server. Tusk shows the server's key before
+  signing in for the first time, and refuses to sign in if it changes.
 
 ## What it doesn't
 

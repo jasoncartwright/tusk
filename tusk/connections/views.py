@@ -1,23 +1,49 @@
+from urllib.parse import urlencode
+
 from asgiref.sync import sync_to_async
 from django.contrib import messages
-from django.http import HttpResponseNotAllowed
+from django.http import HttpResponseBadRequest, HttpResponseNotAllowed
 from django.shortcuts import aget_object_or_404, get_object_or_404, redirect, render
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
-from tusk.core.pg.editor import sessions
 from tusk.core.pg.pool import pools, vault
+from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError, clean_host_key, temporary
 
 from . import services
 from .forms import ConnectionProfileForm, PasswordPromptForm
 from .models import ConnectionProfile
 
 # Errors in these stop a connection test; a missing name doesn't.
-FIELDS_TO_CONNECT = ("host", "port", "database", "username", "url", "ssl_root_cert")
+FIELDS_TO_CONNECT = (
+    "host",
+    "port",
+    "database",
+    "username",
+    "url",
+    "ssl_root_cert",
+    "ssl_client_cert",
+    "ssl_client_key",
+    "ssh_host",
+    "ssh_port",
+    "ssh_username",
+    "ssh_password",
+    "ssh_private_key",
+)
+# Kept out of error reports.
+SECRETS = (
+    "password",
+    "url",
+    "ssl_client_key",
+    "ssl_client_key_passphrase",
+    "ssh_password",
+    "ssh_private_key",
+    "ssh_key_passphrase",
+)
 
 
 def connection_list(request):
@@ -25,7 +51,7 @@ def connection_list(request):
     return render(request, "connections/list.html", {"profiles": profiles})
 
 
-@sensitive_post_parameters("password", "url")
+@sensitive_post_parameters(*SECRETS)
 def connection_create(request):
     form = ConnectionProfileForm(request.POST or None, owner=request.user)
     if request.method == "POST" and form.is_valid():
@@ -35,7 +61,7 @@ def connection_create(request):
     return render(request, "connections/form.html", {"form": form, "profile": None})
 
 
-@sensitive_post_parameters("password", "url")
+@sensitive_post_parameters(*SECRETS)
 def connection_edit(request, pk):
     profile = get_object_or_404(ConnectionProfile, pk=pk, owner=request.user)
     form = ConnectionProfileForm(request.POST or None, instance=profile, owner=request.user)
@@ -53,23 +79,25 @@ async def connection_delete(request, pk):
     user = await request.auser()
     profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
     name = profile.name
-    await pools.close_profile(user.pk, profile.pk)
-    await sessions.close_where(user.pk, profile.pk)
-    vault.forget(user.pk, profile.pk)
+    await services.disconnect(profile)
     await profile.adelete()
     messages.success(request, f"Deleted “{name}”.")
     return redirect("connections:list")
 
 
 @require_POST
-@sensitive_post_parameters("password", "url")
+@sensitive_post_parameters(*SECRETS)
 async def connection_test(request, pk=None):
     """Try the values currently in the form (saved or not), via HTMX."""
     user = await request.auser()
     instance = None
     if pk is not None:
         instance = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
-    form = ConnectionProfileForm(request.POST, instance=instance, owner=user)
+    data = request.POST.copy()
+    # The button under an SSH fingerprint: test again, trusting that key.
+    if trusted := data.get("trust_host_key", ""):
+        data["ssh_host_key"] = trusted
+    form = ConnectionProfileForm(data, instance=instance, owner=user)
     # Validation touches the database (unique name), so run it in a thread.
     valid = await sync_to_async(form.is_valid)()
     if not valid:
@@ -78,7 +106,7 @@ async def connection_test(request, pk=None):
             return TemplateResponse(
                 request,
                 "connections/_test_result.html",
-                {"result": services.TestResult(False, "Fix the highlighted fields first.")},
+                {"result": services.TestResult(False, form.errors[fields[0]][0])},
             )
     profile = form.instance
     password = form.cleaned_data.get("password") or None
@@ -89,7 +117,57 @@ async def connection_test(request, pk=None):
             {"result": services.TestResult(False, "Type the password to test; it won't be saved.")},
         )
     result = await services.test_connection(profile, password)
-    return TemplateResponse(request, "connections/_test_result.html", {"result": result})
+    context = {"result": result, "trusted": profile.ssh_host_key if trusted else ""}
+    return TemplateResponse(request, "connections/_test_result.html", context)
+
+
+def _next_url(request, profile: ConnectionProfile) -> str:
+    """Where to go afterwards: a page on this site, or the profile's own."""
+    url = request.POST.get("next") or request.GET.get("next") or ""
+    if url_has_allowed_host_and_scheme(
+        url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return url
+    return reverse("browser:home", args=[profile.pk])
+
+
+def host_key_url(profile: ConnectionProfile, next_url: str) -> str:
+    url = reverse("connections:host_key", args=[profile.pk])
+    return f"{url}?{urlencode({'next': next_url})}"
+
+
+@require_http_methods(["GET", "POST"])
+async def connection_host_key(request, pk):
+    """Show the SSH server's key and ask whether to trust it.
+
+    The key that is saved is the one that was on the page, and it's compared
+    with the server's again on the next connection.
+    """
+    user = await request.auser()
+    profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
+    next_url = _next_url(request, profile)
+    if not profile.use_ssh:
+        return redirect(next_url)
+    if request.method == "POST":
+        try:
+            profile.ssh_host_key = clean_host_key(request.POST.get("host_key", ""))
+        except ValueError:
+            return HttpResponseBadRequest("That isn't an SSH public key.")
+        await profile.asave(update_fields=["ssh_host_key", "updated_at"])
+        return redirect(next_url)
+    untrusted, error = None, ""
+    try:
+        async with temporary(profile.tunnel_spec()):
+            return redirect(next_url)
+    except HostKeyUntrusted as exc:
+        untrusted = exc
+    except TunnelError as exc:
+        error = str(exc)
+    return TemplateResponse(
+        request,
+        "connections/host_key.html",
+        {"profile": profile, "untrusted": untrusted, "error": error, "next": next_url},
+    )
 
 
 @sensitive_post_parameters("password")
@@ -97,12 +175,7 @@ async def connection_unlock(request, pk):
     """Ask for the password of an "ask every time" profile."""
     user = await request.auser()
     profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
-    next_url = request.POST.get("next") or request.GET.get("next") or ""
-    if not url_has_allowed_host_and_scheme(
-        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        next_url = ""
-    next_url = next_url or reverse("browser:home", args=[profile.pk])
+    next_url = _next_url(request, profile)
     if not profile.ask_password:
         return redirect(next_url)
 
@@ -115,6 +188,8 @@ async def connection_unlock(request, pk):
             await pools.close_profile(user.pk, profile.pk)
             vault.put(user.pk, profile.pk, password)
             return redirect(next_url)
+        if result.untrusted:
+            return redirect(host_key_url(profile, request.get_full_path()))
         error = result.message
     elif request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
@@ -129,9 +204,7 @@ async def connection_unlock(request, pk):
 async def connection_disconnect(request, pk):
     user = await request.auser()
     profile = await aget_object_or_404(ConnectionProfile, pk=pk, owner=user)
-    await pools.close_profile(user.pk, profile.pk)
-    await sessions.close_where(user.pk, profile.pk)
-    vault.forget(user.pk, profile.pk)
+    await services.disconnect(profile)
     messages.info(request, f"Disconnected from “{profile.name}”.")
     return redirect("connections:list")
 

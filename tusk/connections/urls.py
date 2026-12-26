@@ -10,6 +10,7 @@ urlpatterns = [
     path("connections/test/", views.connection_test, name="test"),
     path("connections/<int:pk>/edit/", views.connection_edit, name="edit"),
     path("connections/<int:pk>/test/", views.connection_test, name="test_saved"),
+    path("connections/<int:pk>/host-key/", views.connection_host_key, name="host_key"),
     path("connections/<int:pk>/delete/", views.connection_delete, name="delete"),
     path("connections/<int:pk>/unlock/", views.connection_unlock, name="unlock"),
     path("connections/<int:pk>/disconnect/", views.connection_disconnect, name="disconnect"),

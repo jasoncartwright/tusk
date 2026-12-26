@@ -6,7 +6,7 @@ person and works with Postgres 14 to 18.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browse-dark.png">
-  <img src="docs/screenshots/browse-light.png" alt="The orders table in Tusk, filtered to shipped orders and sorted by total, with schemas and tables in the sidebar">
+  <img src="docs/screenshots/browse-light.png" alt="The orders table in Tusk, filtered to shipped orders and sorted by total, with other tables and queries open in tabs">
 </picture>
 
 ## What it does
@@ -14,14 +14,20 @@ person and works with Postgres 14 to 18.
 - **Browse** databases, schemas, tables, views, functions and more. Sort,
   filter or type a `WHERE` clause, and export as CSV, TSV, JSON or SQL
   `INSERT`s. Follow a foreign key to the row it refers to, and back.
+- **Import CSV files** into a table, or into a new one with the column types
+  worked out for you.
 - **Edit rows** in the grid like a spreadsheet, including copy and paste.
   Changes wait until you review the exact SQL, then save in one transaction.
 - **Change tables**: columns, indexes, constraints, keys and comments. Create
   and drop tables too. You see the `ALTER` statements first, and they apply
   together or not at all.
 - **Run SQL** with highlighting, autocomplete, several result sets, cancel,
-  `EXPLAIN`, transactions that stay open between runs, history and saved
-  queries.
+  `EXPLAIN`, a formatter, transactions that stay open between runs, history and
+  saved queries.
+- **Keep several things open.** Tables and queries open in tabs that are still
+  there next time. Each query tab has its own draft and its own transaction.
+- **Reach private servers** through an SSH tunnel, and sign in with a client
+  certificate if the server wants one.
 - **Avoid accidents.** Mark a connection read-only, or mark it as production
   to type the database name before any write. `DROP`, `TRUNCATE`, and `DELETE`
   or `UPDATE` without `WHERE` always ask first.
@@ -46,11 +52,18 @@ connection.
   <img src="docs/screenshots/structure-light.png" alt="The Structure tab with a renamed column and a new column highlighted, and the two ALTER TABLE statements waiting to be applied">
 </picture>
 
-### Run SQL, with history and saved queries alongside
+### Turn a CSV file into a table
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/import-dark.png">
+  <img src="docs/screenshots/import-light.png" alt="Importing suppliers.csv into a new table: suggested column types, a primary key, and the CREATE TABLE and COPY statements that will run">
+</picture>
+
+### Run SQL in tabs, and tidy it with Format
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sql-dark.png">
-  <img src="docs/screenshots/sql-light.png" alt="The SQL editor with a query, its results below, and saved queries and history on the right">
+  <img src="docs/screenshots/sql-light.png" alt="The SQL editor in its own tab, with a neatly formatted query, its results below, and saved queries and history on the right">
 </picture>
 
 ### See where a slow query spends its time
@@ -85,7 +98,14 @@ connection.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/connections-dark.png">
-  <img src="docs/screenshots/connections-light.png" alt="The connections page with three saved servers, the production one marked in red">
+  <img src="docs/screenshots/connections-light.png" alt="The connections page with three saved servers, the production one marked in red and one that connects through SSH">
+</picture>
+
+### Reach a private server through SSH
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/ssh-dark.png">
+  <img src="docs/screenshots/ssh-light.png" alt="A connection that goes through an SSH server, with the server’s key fingerprint shown and a button to trust it">
 </picture>
 
 ## Install
@@ -205,6 +225,7 @@ every change follows.
 
 ## Licence
 
-[MIT](LICENSE). The bundled [htmx](tusk/static/tusk/js/htmx.LICENSE) and
-[CodeMirror](tusk/static/tusk/vendor/codemirror.LICENSE) keep their own
+[MIT](LICENSE). The bundled [htmx](tusk/static/tusk/js/htmx.LICENSE),
+[CodeMirror](tusk/static/tusk/vendor/codemirror.LICENSE) and
+[sql-formatter](tusk/static/tusk/vendor/sql-formatter.LICENSE) keep their own
 licences.

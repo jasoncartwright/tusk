@@ -27,9 +27,10 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from tusk.connections import services
 from tusk.connections.models import ConnectionProfile
-from tusk.connections.views import mark_used
+from tusk.connections.views import host_key_url, mark_used
 from tusk.core.pg import browse, catalog
 from tusk.core.pg.browse import OPERATORS, BrowseError
+from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError
 
 from . import links
 from . import params as qp
@@ -73,6 +74,7 @@ def target_view(view):
 
     * an "ask every time" profile without a password in memory redirects to
       the password prompt, then back here;
+    * an SSH server whose key isn't trusted redirects to the page that asks;
     * a connection or query error renders a readable message (as a fragment
       for HTMX requests) instead of a 500.
     """
@@ -91,18 +93,20 @@ def target_view(view):
             response = await view(request, target, *args, **kwargs)
         except services.PasswordRequired:
             unlock = reverse("connections:unlock", args=[profile.pk])
-            next_url = request.get_full_path() if request.method == "GET" else ""
-            if request.htmx:
-                next_url = request.htmx.current_url_abs_path or ""
-            url = f"{unlock}?{urlencode({'next': next_url})}"
-            if request.htmx:
-                return HttpResponseClientRedirect(url)
-            return redirect(url)
+            return _detour(request, f"{unlock}?{urlencode({'next': _here(request)})}")
+        except HostKeyUntrusted:
+            return _detour(request, host_key_url(profile, _here(request)))
+        except TunnelError as exc:
+            return _error(request, target, str(exc), status=502)
         except psycopg.OperationalError as exc:
             return _error(request, target, services.error_message(exc), status=502)
         except psycopg.Error as exc:
             return _error(request, target, services.error_message(exc), status=400)
         except RelationMissing as exc:
+            if target.table:
+                from tusk.tabs import services as open_tabs
+
+                await open_tabs.forget_table(user, target)
             return _error(request, target, str(exc), status=404)
         except BrowseError as exc:
             return _error(request, target, str(exc), status=400)
@@ -110,6 +114,17 @@ def target_view(view):
         return response
 
     return wrapper
+
+
+def _here(request) -> str:
+    """The page to come back to after a detour."""
+    if request.htmx:
+        return request.htmx.current_url_abs_path or ""
+    return request.get_full_path() if request.method == "GET" else ""
+
+
+def _detour(request, url: str):
+    return HttpResponseClientRedirect(url) if request.htmx else redirect(url)
 
 
 def _error(request, target: Target, message: str, status: int):
@@ -133,7 +148,13 @@ def _error(request, target: Target, message: str, status: int):
     )
 
 
-async def sidebar_context(request, conn, target: Target, *, open_schema: str = "") -> dict:
+async def sidebar_context(
+    request, conn, target: Target, *, open_schema: str = "", tab=None, tabs: bool = True
+) -> dict:
+    """What the sidebar and the strip of open tabs show.
+
+    A page about a table opens a tab for it. The query editor passes its own.
+    """
     show_system = bool(await request.session.aget(SHOW_SYSTEM_KEY, False))
     databases = await catalog.list_databases(conn)
     schemas = await catalog.list_schemas(conn, include_system=show_system)
@@ -151,9 +172,13 @@ async def sidebar_context(request, conn, target: Target, *, open_schema: str = "
     if open_schema:
         groups = catalog.group_objects(await catalog.list_objects(conn, [open_schema]))
     from tusk.sqlrunner.views import saved_queries_for
+    from tusk.tabs import services as open_tabs
 
     user = await request.auser()
+    if tabs and tab is None and target.table:
+        tab = await open_tabs.show_table(user, target)
     return {
+        "tabs": await open_tabs.strip(request, target, tab) if tabs else None,
         "databases": databases,
         "schemas": schemas,
         "open_schema": open_schema,
@@ -240,7 +265,7 @@ async def sidebar(request, target: Target):
                 "browser/_sidebar_groups.html",
                 _base(target, groups=catalog.group_objects(objects), schema_name=target.schema),
             )
-        side = await sidebar_context(request, conn, target, open_schema=target.schema)
+        side = await sidebar_context(request, conn, target, open_schema=target.schema, tabs=False)
         results = []
         if q:
             names = [s.name for s in side["schemas"]]

@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     "tusk.browser",
     "tusk.structure",
     "tusk.sqlrunner",
+    "tusk.importer",
+    "tusk.tabs",
 ]
 
 MIDDLEWARE = [
@@ -253,6 +255,8 @@ TUSK_EDITOR_IDLE_SECONDS = env_int("TUSK_EDITOR_IDLE_MINUTES", 10) * 60
 # many runs per connection.
 TUSK_HISTORY_DAYS = env_int("TUSK_HISTORY_DAYS", 90)
 TUSK_HISTORY_MAX_ENTRIES = env_int("TUSK_HISTORY_MAX_ENTRIES", 5000)
+# The largest CSV file that can be imported.
+TUSK_IMPORT_MAX_MB = env_int("TUSK_IMPORT_MAX_MB", 200)
 # Rows per page in the table browser: 50, 100, 200, 500 or 1000.
 TUSK_PAGE_SIZE = env_int("TUSK_PAGE_SIZE", 200)
 # The table browser counts matching rows after each page loads; a count
@@ -284,6 +288,8 @@ LOGGING = {
     "loggers": {
         "django.request": {"level": "WARNING"},
         "django.security": {"level": "WARNING"},
+        # Its INFO lines name SSH users and hosts for every connection.
+        "asyncssh": {"level": "WARNING"},
     },
 }
 ADMINS = []

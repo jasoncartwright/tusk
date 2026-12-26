@@ -144,25 +144,59 @@
   // --- The editor (CodeMirror, or the textarea as a fallback) ----------------
 
   const draftKey = page.dataset.draftKey;
+  // The tab's text as the server has it. A draft is kept only while the editor
+  // differs from it, so a draft means there's something to lose.
+  let original = textarea.value;
   const drafts = {
-    get() { try { return localStorage.getItem(draftKey); } catch { return null; } },
+    get() {
+      try {
+        const draft = localStorage.getItem(draftKey);
+        if (draft !== null || original) return draft;
+        // From before there were tabs: the first empty tab takes it over.
+        const old = localStorage.getItem(page.dataset.oldDraftKey);
+        if (old !== null) {
+          localStorage.setItem(draftKey, old);
+          localStorage.removeItem(page.dataset.oldDraftKey);
+        }
+        return old;
+      } catch { return null; }
+    },
     set(value) {
       try {
-        if (value) localStorage.setItem(draftKey, value);
+        if (value !== original) localStorage.setItem(draftKey, value);
         else localStorage.removeItem(draftKey);
       } catch { /* storage unavailable: drafts are a convenience */ }
     },
   };
-  if (!page.hasAttribute("data-from-server") && !textarea.value) {
+  if (!page.hasAttribute("data-from-server")) {
     const draft = drafts.get();
-    if (draft) textarea.value = draft;
+    if (draft !== null) textarea.value = draft;
+  } else {
+    original = "";
   }
 
   let draftTimer = 0;
-  const saveDraftSoon = () => {
+  let closing = false;
+  const saveDraft = () => {
     clearTimeout(draftTimer);
-    draftTimer = setTimeout(() => drafts.set(editor.text()), 400);
+    if (!closing) drafts.set(editor.text());
   };
+  const formatNote = document.getElementById("format-note");
+  const saveDraftSoon = () => {
+    formatNote.textContent = "";
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(saveDraft, 400);
+  };
+  // Before leaving the page, and before tusk.js looks for a draft.
+  window.addEventListener("pagehide", saveDraft);
+  document.addEventListener("tusk:before-close-tab", saveDraft);
+  document.addEventListener("tusk:close-tab", (event) => {
+    if (event.detail.draftKey === draftKey) closing = true;
+  });
+  document.body.addEventListener("tusk:query-saved", () => {
+    original = editor.text();
+    saveDraft();
+  });
 
   const editor = CM ? makeCodeMirror() : makeTextarea();
 
@@ -180,6 +214,14 @@
         // execCommand keeps the browser's undo history; fall back if it's gone.
         if (!document.execCommand || !document.execCommand("insertText", false, value)) {
           textarea.value = value;
+        }
+        saveDraftSoon();
+      },
+      replace(from, to, value) {
+        textarea.focus();
+        textarea.setSelectionRange(from, to);
+        if (!document.execCommand || !document.execCommand("insertText", false, value)) {
+          textarea.setRangeText(value, from, to, "end");
         }
         saveDraftSoon();
       },
@@ -300,6 +342,15 @@
           changes: { from: 0, to: view.state.doc.length, insert: value },
           selection: { anchor: 0 },
           scrollIntoView: true,
+        });
+        view.focus();
+      },
+      replace(from, to, value) {
+        view.dispatch({
+          changes: { from, to, insert: value },
+          selection: { anchor: from },
+          scrollIntoView: true,
+          userEvent: "input.format",
         });
         view.focus();
       },
@@ -424,26 +475,113 @@
     }
   });
 
-  // --- Loading saved queries and history into the editor ----------------------
+  // --- Formatting --------------------------------------------------------------
+  // vendor/sql-formatter.js lays out the selection, or everything. It loads the
+  // first time it's needed. It doesn't know every corner of Postgres, so its
+  // answer is used only if nothing but the space between tokens has changed.
+
+  function tokens(text) {
+    const found = [];
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if (SPACE.test(ch)) { i += 1; continue; }
+      const start = i;
+      let token = null;
+      if (text.startsWith("--", i)) {
+        const end = text.indexOf("\n", i);
+        i = end === -1 ? text.length : end;
+        token = text.slice(start, i).trimEnd();
+      } else if (text.startsWith("/*", i)) {
+        i = blockCommentEnd(text, i);
+        token = text.slice(start, i).replace(/\s+/g, " ");
+      } else if (ch === "'" || ch === '"') {
+        i = quotedEnd(text, i, ch, false);
+      } else if (ch === "$") {
+        DOLLAR_TAG.lastIndex = i;
+        const tag = DOLLAR_TAG.exec(text);
+        const close = tag ? text.indexOf(tag[0], i + tag[0].length) : -1;
+        i = tag ? (close === -1 ? text.length : close + tag[0].length) : i + 1;
+      } else if (WORD_CHAR.test(ch)) {
+        while (i < text.length && WORD_CHAR.test(text[i])) i += 1;
+        // The prefix of e'…', b'…', x'…', n'…' and u&'…' belongs to the string.
+        const word = text.slice(start, i).toLowerCase();
+        if (/^[ebxn]$/.test(word) && text[i] === "'") i = quotedEnd(text, i, "'", word === "e");
+        else if (word === "u" && /^&['"]/.test(text.slice(i, i + 2))) i = quotedEnd(text, i + 1, text[i + 1], false);
+      } else {
+        i += 1;
+      }
+      found.push(token ?? text.slice(start, i));
+    }
+    return found;
+  }
+
+  const formatButton = form.querySelector("[data-format]");
+  let formatter = null;
+
+  function loadFormatter() {
+    formatter ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = page.dataset.formatterUrl;
+      script.nonce = nonce;
+      script.onload = () => resolve(window.TuskFormat);
+      script.onerror = () => { formatter = null; script.remove(); reject(new Error("not loaded")); };
+      document.head.append(script);
+    });
+    return formatter;
+  }
+
+  async function formatQuery() {
+    formatNote.textContent = "";
+    let lib;
+    try {
+      lib = await loadFormatter();
+    } catch {
+      formatNote.textContent = "Couldn’t load the formatter. Try again.";
+      return;
+    }
+    const all = editor.text();
+    const sel = editor.selection();
+    const [from, to] = sel.to > sel.from ? [sel.from, sel.to] : [0, all.length];
+    const before = all.slice(from, to);
+    if (!before.trim()) return;
+    let after = null;
+    try {
+      after = lib.formatDialect(before, { dialect: lib.postgresql, keywordCase: "preserve", tabWidth: 2, linesBetweenQueries: 1 });
+      if (tokens(before).join("\0") !== tokens(after).join("\0")) after = null;
+    } catch { /* the formatter couldn't read it */ }
+    if (after === null) {
+      formatNote.textContent = "Couldn’t format this SQL, so it’s unchanged.";
+      return;
+    }
+    if (/\n\s*$/.test(before)) after += "\n";
+    if (after === before) formatNote.textContent = "Already formatted.";
+    else editor.replace(from, to, after);
+  }
+
+  formatButton.addEventListener("click", formatQuery);
+  form.addEventListener("keydown", (event) => {
+    // By position, because Alt types another character on a Mac.
+    if (event.code !== "KeyF" || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    formatQuery();
+  }, true);
+
+  // --- History ---------------------------------------------------------------
+  // An empty editor takes the query; otherwise the link opens it in a new tab.
 
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[data-load-url]");
     if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (editor.text().trim()) return;
     event.preventDefault();
     fetch(link.dataset.loadUrl, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then((response) => {
         if (!response.ok || !response.headers.get("content-type")?.includes("json")) throw new Error();
         return response.json();
       })
-      .then((data) => {
-        editor.setText(data.sql);
-        const savedId = document.getElementById("saved-id");
-        const name = document.getElementById("save-name");
-        const summary = document.querySelector("#save-query > summary");
-        if (savedId) savedId.value = data.id ? String(data.id) : "";
-        if (name) name.value = data.name || "";
-        if (summary) summary.textContent = data.id ? `Save changes to “${data.name}”` : "Save query";
-      })
+      .then((data) => editor.setText(data.sql))
       .catch(() => { window.location.href = link.href; });
   });
 

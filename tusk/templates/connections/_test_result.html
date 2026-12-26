@@ -1,5 +1,14 @@
 {% if result.ok %}
   <p class="notice notice--success"><strong>Connected.</strong> {{ result.version }}{% if result.read_only %}, read-only session{% endif %}.</p>
+{% elif result.untrusted %}
+  {% include "connections/_host_key.html" with untrusted=result.untrusted %}
+  {# Sends the form again with this key as the trusted one. Saving keeps it. #}
+  <div class="form__actions">
+    <button type="button" class="button{% if result.untrusted.changed %} button--danger{% endif %}" name="trust_host_key" value="{{ result.untrusted.host_key }}"
+            hx-post="{{ request.path }}" hx-include="#connection-form" hx-target="#test-result" hx-indicator="#test-result"
+            hx-disabled-elt="this">Trust this key and test again</button>
+  </div>
 {% else %}
   <p class="notice notice--error"><strong>Couldn't connect.</strong> {{ result.message }}</p>
 {% endif %}
+{% if trusted %}<input type="hidden" name="ssh_host_key" id="id_ssh_host_key" value="{{ trusted }}" hx-swap-oob="true">{% endif %}

@@ -14,6 +14,7 @@
             <div class="badges">
               {% if p.is_production %}<span class="badge badge--danger">Production</span>{% endif %}
               {% if p.read_only %}<span class="badge">Read-only</span>{% endif %}
+              {% if p.use_ssh %}<span class="badge" title="Through {{ p.ssh_host }}">SSH</span>{% endif %}
               {% if p.ask_password %}<span class="badge">Asks for password</span>{% endif %}
             </div>
           </div>

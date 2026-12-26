@@ -4,7 +4,8 @@ from django.db import models
 from psycopg.conninfo import make_conninfo
 
 from tusk.core.fields import EncryptedTextField
-from tusk.core.pg.certs import root_cert_path
+from tusk.core.pg.certs import cert_path, key_path, root_cert_path
+from tusk.core.pg.tunnel import TunnelSpec
 
 
 class SSLMode(models.TextChoices):
@@ -17,6 +18,11 @@ class SSLMode(models.TextChoices):
 
 
 VERIFY_MODES = {SSLMode.VERIFY_CA, SSLMode.VERIFY_FULL}
+
+
+class SSHAuth(models.TextChoices):
+    KEY = "key", "Private key"
+    PASSWORD = "password", "Password"
 
 
 class Colour(models.TextChoices):
@@ -68,6 +74,32 @@ class ConnectionProfile(models.Model):
         help_text="PEM text of the CA that signed the server's certificate, for the two Verify "
         "modes. Leave it empty with \u201cVerify CA and host name\u201d to trust public CAs.",
     )
+    ssl_client_cert = models.TextField(
+        "Client certificate",
+        blank=True,
+        default="",
+        help_text="PEM text, for servers that ask clients for a certificate. Empty it to "
+        "remove the certificate and its key.",
+    )
+    ssl_client_key = EncryptedTextField("Client certificate's private key", blank=True, default="")
+    use_ssh = models.BooleanField(
+        "Connect through an SSH server",
+        default=False,
+        help_text="Tusk signs in to the SSH server and reaches the database from there. "
+        "The host above is then looked up by the SSH server.",
+    )
+    ssh_host = models.CharField("SSH host", max_length=255, blank=True, default="")
+    ssh_port = models.PositiveIntegerField(
+        "SSH port", default=22, validators=[MinValueValidator(1), MaxValueValidator(65535)]
+    )
+    ssh_username = models.CharField("SSH user name", max_length=255, blank=True, default="")
+    ssh_auth = models.CharField(
+        "Sign in to SSH with", max_length=10, choices=SSHAuth.choices, default=SSHAuth.KEY
+    )
+    ssh_password = EncryptedTextField("SSH password", blank=True, default="")
+    ssh_private_key = EncryptedTextField("SSH private key", blank=True, default="")
+    # The public key the user confirmed, as "ssh-ed25519 AAAA...". Not a secret.
+    ssh_host_key = models.TextField(blank=True, default="")
     colour = models.CharField(max_length=10, choices=Colour.choices, blank=True, default="")
     is_production = models.BooleanField(
         "Production server",
@@ -111,8 +143,31 @@ class ConnectionProfile(models.Model):
     def address(self) -> str:
         return f"{self.username}@{self.host}:{self.port}/{self.database}"
 
-    def conninfo(self, *, password: str | None = None, dbname: str | None = None) -> str:
-        """A libpq conninfo string. Holds the password: never log it."""
+    def tunnel_spec(self) -> TunnelSpec:
+        by_key = self.ssh_auth == SSHAuth.KEY
+        return TunnelSpec(
+            host=self.ssh_host,
+            port=self.ssh_port,
+            username=self.ssh_username,
+            password="" if by_key else self.ssh_password,
+            private_key=self.ssh_private_key if by_key else "",
+            host_key=self.ssh_host_key,
+            dest_host=self.host,
+            dest_port=self.port,
+        )
+
+    def conninfo(
+        self,
+        *,
+        password: str | None = None,
+        dbname: str | None = None,
+        tunnel_port: int | None = None,
+    ) -> str:
+        """A libpq conninfo string. Holds the password: never log it.
+
+        ``tunnel_port`` is the local end of the profile's SSH tunnel. The host
+        stays the real one, which is what a server certificate is checked for.
+        """
         params = {
             "host": self.host,
             "port": self.port,
@@ -122,6 +177,11 @@ class ConnectionProfile(models.Model):
         }
         if self.sslmode in VERIFY_MODES and (path := root_cert_path(self.ssl_root_cert)):
             params["sslrootcert"] = path
+        if self.ssl_client_cert and self.sslmode != SSLMode.DISABLE:
+            params["sslcert"] = cert_path(self.ssl_client_cert)
+            params["sslkey"] = key_path(self.ssl_client_key)
+        if tunnel_port is not None:
+            params |= {"hostaddr": "127.0.0.1", "port": tunnel_port}
         secret = self.password if password is None else password
         if secret:
             params["password"] = secret

@@ -1,0 +1,9 @@
+<nav class="crumbs" aria-label="Breadcrumb">
+  <ol>
+    <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+    <li><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ target.schema|urlencode }}">{{ target.schema }}</a></li>
+    {% if rel %}<li><a href="{% url 'browser:table' profile.pk %}?{{ target.query }}">{{ rel.name }}</a></li>{% endif %}
+    <li><span aria-current="page">Import CSV</span></li>
+  </ol>
+</nav>
+<div class="page-head"><h1>{% if rel %}Import CSV into {{ rel.name }}{% else %}Import CSV into a new table{% endif %}</h1></div>

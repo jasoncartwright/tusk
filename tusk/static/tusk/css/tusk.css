@@ -485,6 +485,7 @@
     gap: var(--space-2) var(--space-4);
     margin-block-end: var(--space-3);
   }
+  .page-head__actions { display: flex; gap: var(--space-2); }
   .page-head--table { justify-content: flex-start; align-items: center; margin-block-end: var(--space-2); }
   .muted { color: var(--text-muted); }
   .table-comment { color: var(--text-muted); margin-block-end: var(--space-3); max-inline-size: 70ch; }
@@ -567,6 +568,17 @@
   }
   .fieldset legend { padding-inline: var(--space-1); font-weight: 600; }
   .form__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
+
+  .form__more > summary { color: var(--text-muted); font-size: 0.8125rem; cursor: pointer; inline-size: fit-content; }
+  .form__more-body, .ssh-fields, .ssh-fields__key { display: grid; gap: var(--space-3); }
+  .form__more-body { margin-block-start: var(--space-3); }
+  /* Only the SSH fields that apply are shown. */
+  .fieldset--ssh:not(:has([name="use_ssh"]:checked)) .ssh-fields,
+  .fieldset--ssh:has([name="ssh_auth"] option[value="key"]:checked) .ssh-fields__password,
+  .fieldset--ssh:has([name="ssh_auth"] option[value="password"]:checked) .ssh-fields__key { display: none; }
+  .fingerprints { display: grid; gap: var(--space-2); margin-block: var(--space-3) 0; }
+  .fingerprints dt { color: var(--text-muted); font-size: 0.75rem; }
+  .fingerprints dd { margin: 0; overflow-wrap: anywhere; }
 
   .notice {
     padding: var(--space-1) var(--space-3);
@@ -1021,6 +1033,9 @@
   }
   .editor-main { display: grid; gap: var(--space-3); min-inline-size: 0; }
   .editor-form { display: grid; gap: var(--space-2); }
+  .editor-field__head { display: flex; align-items: center; gap: var(--space-3); }
+  .editor-field__head .button { margin-inline-start: auto; }
+
   .editor-field kbd {
     padding: 0 0.25rem;
     border: 1px solid var(--border-control);
@@ -1165,6 +1180,55 @@
       inset-inline-end: anchor(right);
       position-try-fallbacks: flip-block, flip-inline;
     }
+  }
+}
+
+/* Open tables and queries, along the top of the page. */
+@layer components {
+  .open-tabs { display: flex; align-items: stretch; min-inline-size: 0; }
+  .open-tabs:not(:empty):has(.open-tabs__list) {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--space-4));
+    z-index: 4;
+    flex: none;
+    margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6)) var(--space-3);
+    border-block-end: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .open-tabs__list { display: flex; min-inline-size: 0; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .open-tab {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    max-inline-size: 15rem;
+    border-block-end: 2px solid transparent;
+    border-inline-end: 1px solid var(--grid-line);
+    font-size: 0.8125rem;
+  }
+  .open-tab:hover { background: var(--row-hover); }
+  .open-tab--current { border-block-end-color: var(--accent-fill); background: var(--nav-current); font-weight: 600; }
+  .open-tab--current .kind { background: var(--accent); }
+  .open-tab__link { display: flex; align-items: center; gap: 0.375rem; min-inline-size: 0; padding: 0.375rem 0 0.375rem var(--space-3); color: inherit; text-decoration: none; }
+  .open-tab__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .open-tab__dot { flex: none; inline-size: 0.4375rem; block-size: 0.4375rem; border-radius: 50%; background: var(--accent-fill); }
+  .open-tab__close {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    margin-inline: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .open-tab__close:hover { background: var(--row-hover); color: var(--text); }
+  .open-tab :focus-visible { outline-offset: -2px; }
+  .open-tabs__new { align-self: center; flex: none; padding: 0.25rem var(--space-3); font-size: 0.8125rem; text-decoration: none; }
+  .open-tabs__new::before { content: "+ " / ""; }
+  .open-tabs__new:hover { text-decoration: underline; }
+  @media (width < 48rem) {
+    .open-tabs:has(.open-tabs__list) { margin-inline: calc(-1 * var(--space-4)) !important; }
   }
 }
 
@@ -1437,6 +1501,13 @@
   .create-table__check input { inline-size: 1rem; block-size: 1rem; accent-color: var(--accent-fill); }
   .create-table .errorlist { margin: 0; padding: 0; list-style: none; color: var(--danger); font-size: 0.75rem; }
   .create-table > .form__grid { max-inline-size: 48rem; }
+  .create-table select { min-block-size: var(--control-height); }
+  .import-form > .fieldset, .import-columns > .form__grid { max-inline-size: 48rem; }
+  .import-form > *, .import-columns > *, .import-preview > * { min-inline-size: 0; }
+  .import-columns, .import-preview { display: grid; gap: var(--space-4); }
+  #import-errors:empty { display: none; }
+  .import-notice { margin-block-end: var(--space-4); max-inline-size: 48rem; }
+  .import-samples > span { display: block; max-inline-size: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.75rem; }
 
   .ddl { margin-block-start: var(--space-3); }
   .ddl__text { max-block-size: none; margin-block-start: var(--space-2); padding: var(--space-3); }

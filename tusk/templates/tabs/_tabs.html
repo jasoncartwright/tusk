@@ -1,0 +1,24 @@
+{# The open tables and queries. Links, not ARIA tabs: each one is a page. #}
+<nav id="open-tabs" class="open-tabs" aria-label="Open tabs"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if tabs.items %}
+    <ul class="open-tabs__list">
+      {% for item in tabs.items %}
+        <li class="open-tab{% if item.current %} open-tab--current{% endif %}">
+          <a class="open-tab__link" href="{{ item.url }}" title="{% if item.tab.kind == 'table' %}{{ item.tab.schema }}.{% endif %}{{ item.tab.title }}"{% if item.current %} aria-current="page"{% endif %}>
+            <span class="kind kind--{% if item.tab.kind == 'table' %}r{% else %}q{% endif %}" aria-hidden="true"></span>
+            <span class="open-tab__title">{% if item.schema %}<span class="muted">{{ item.schema }}.</span>{% endif %}{{ item.tab.title }}</span>
+            {% if item.transaction %}<span class="open-tab__dot" title="Transaction open"><span class="visually-hidden">(transaction open)</span></span>{% endif %}
+          </a>
+          <form method="post" action="{% url 'tabs:close' profile.pk item.tab.pk %}?db={{ target.db|urlencode }}"
+                hx-post="{% url 'tabs:close' profile.pk item.tab.pk %}?db={{ target.db|urlencode }}" hx-target="#open-tabs" hx-swap="outerHTML"
+                data-close-tab="{{ item.tab.title }}"{% if item.tab.kind == 'query' %} data-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}:{{ item.tab.pk }}"{% endif %}{% if item.transaction %} data-transaction{% endif %}>
+            {% csrf_token %}
+            <input type="hidden" name="current" value="{{ tabs.current }}">
+            <button type="submit" class="open-tab__close" aria-label="Close {{ item.tab.title }}">×</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+    <a class="open-tabs__new" href="{% url 'sqlrunner:editor' profile.pk %}?db={{ target.db|urlencode }}&amp;new=1">New query</a>
+  {% endif %}
+</nav>
