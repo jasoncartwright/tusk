@@ -197,7 +197,7 @@ def test_sign_out_forgets_typed_passwords(signed_in, user, profile):
 
 def test_test_endpoint_reports_form_errors(signed_in):
     response = signed_in.post(reverse("connections:test"), form_data(host="", url=""))
-    assert "Fix the highlighted fields first" in response.content.decode()
+    assert "Enter a host" in response.content.decode()
 
 
 def test_test_endpoint_needs_typed_password_for_ask_profiles(signed_in):

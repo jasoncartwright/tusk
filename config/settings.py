@@ -284,6 +284,8 @@ LOGGING = {
     "loggers": {
         "django.request": {"level": "WARNING"},
         "django.security": {"level": "WARNING"},
+        # Its INFO lines name SSH users and hosts for every connection.
+        "asyncssh": {"level": "WARNING"},
     },
 }
 ADMINS = []

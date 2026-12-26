@@ -9,8 +9,10 @@ from dataclasses import dataclass
 import psycopg
 from django.conf import settings
 
+from tusk.core.pg.editor import sessions
 from tusk.core.pg.pool import PoolKey, pools, vault
 from tusk.core.pg.session import SessionOptions, connect, server_info
+from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError, temporary, tunnels
 
 from .models import ConnectionProfile
 
@@ -35,16 +37,35 @@ def password_for(profile: ConnectionProfile) -> str | None:
     return password
 
 
+async def conninfo(profile: ConnectionProfile, dbname: str) -> str:
+    """How to connect to ``dbname``, with the profile's SSH tunnel open.
+
+    Raises PasswordRequired, HostKeyUntrusted or TunnelError.
+    """
+    password = password_for(profile)
+    port = None
+    if profile.use_ssh:
+        port = await tunnels.open(profile.owner_id, profile.pk, profile.tunnel_spec())
+    return profile.conninfo(password=password, dbname=dbname, tunnel_port=port)
+
+
+async def disconnect(profile: ConnectionProfile) -> None:
+    """Close everything open for a profile and forget its typed password."""
+    await pools.close_profile(profile.owner_id, profile.pk)
+    await sessions.close_where(profile.owner_id, profile.pk)
+    await tunnels.close_profile(profile.owner_id, profile.pk)
+    vault.forget(profile.owner_id, profile.pk)
+
+
 @asynccontextmanager
 async def connection(
     profile: ConnectionProfile, dbname: str | None = None
 ) -> AsyncIterator[psycopg.AsyncConnection]:
     """A pooled, auto-commit connection to ``dbname`` (default: the profile's)."""
     dbname = dbname or profile.database
-    password = password_for(profile)
     key = PoolKey(profile.owner_id, profile.pk, profile.version, dbname)
-    conninfo = profile.conninfo(password=password, dbname=dbname)
-    async with pools.connection(key, conninfo, session_options(profile)) as conn:
+    info = await conninfo(profile, dbname)
+    async with pools.connection(key, info, session_options(profile)) as conn:
         yield conn
 
 
@@ -54,6 +75,8 @@ class TestResult:
     message: str
     version: str = ""
     read_only: bool = False
+    # Set when the SSH server's key must be confirmed first.
+    untrusted: HostKeyUntrusted | None = None
 
 
 async def test_connection(profile: ConnectionProfile, password: str | None = None) -> TestResult:
@@ -64,12 +87,24 @@ async def test_connection(profile: ConnectionProfile, password: str | None = Non
         connect_timeout=10,
     )
     try:
-        async with await connect(profile.conninfo(password=password), options) as conn:
-            info = await server_info(conn)
+        if profile.use_ssh:
+            async with temporary(profile.tunnel_spec()) as port:
+                info = await _check(profile.conninfo(password=password, tunnel_port=port), options)
+        else:
+            info = await _check(profile.conninfo(password=password), options)
+    except HostKeyUntrusted as exc:
+        return TestResult(ok=False, message=str(exc), untrusted=exc)
+    except TunnelError as exc:
+        return TestResult(ok=False, message=str(exc))
     except psycopg.Error as exc:
         return TestResult(ok=False, message=error_message(exc))
     version = info.version.split(" on ")[0].split(",")[0]
     return TestResult(ok=True, message="Connected.", version=version, read_only=info.read_only)
+
+
+async def _check(info: str, options: SessionOptions):
+    async with await connect(info, options) as conn:
+        return await server_info(conn)
 
 
 def error_message(exc: Exception) -> str:

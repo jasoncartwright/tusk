@@ -1,0 +1,26 @@
+{% extends "app.html" %}
+{% block title %}SSH server for {{ profile.name }} · Tusk{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h1>{% if untrusted %}Trust the SSH server for “{{ profile.name }}”?{% else %}Couldn't reach the SSH server{% endif %}</h1>
+    <p class="muted"><code>{{ profile.ssh_username }}@{{ profile.ssh_host }}:{{ profile.ssh_port }}</code></p>
+    {% if untrusted %}
+      {% include "connections/_host_key.html" %}
+      <form method="post" class="form">
+        {% csrf_token %}
+        <input type="hidden" name="host_key" value="{{ untrusted.host_key }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="form__actions">
+          <button type="submit" class="button {% if untrusted.changed %}button--danger{% else %}button--primary{% endif %}">{% if untrusted.changed %}Trust the new key{% else %}Trust and connect{% endif %}</button>
+          <a class="button" href="{% url 'connections:list' %}">Cancel</a>
+        </div>
+      </form>
+    {% else %}
+      <p class="notice notice--error" role="alert">{{ error }}</p>
+      <div class="form__actions">
+        <a class="button button--primary" href="{{ request.get_full_path }}">Try again</a>
+        <a class="button" href="{% url 'connections:edit' profile.pk %}">Edit connection</a>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

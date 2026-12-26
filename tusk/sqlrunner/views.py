@@ -245,7 +245,7 @@ async def _execute(
 ) -> Outcome:
     profile = target.profile
     out = Outcome(mode=mode)
-    conninfo = profile.conninfo(password=services.password_for(profile), dbname=target.db)
+    conninfo = await services.conninfo(profile, target.db)
     options = sessions.options(services.session_options(profile))
     try:
         session = await sessions.get(key, profile.pk, profile.version, target.db)

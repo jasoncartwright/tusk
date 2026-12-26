@@ -27,9 +27,10 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from tusk.connections import services
 from tusk.connections.models import ConnectionProfile
-from tusk.connections.views import mark_used
+from tusk.connections.views import host_key_url, mark_used
 from tusk.core.pg import browse, catalog
 from tusk.core.pg.browse import OPERATORS, BrowseError
+from tusk.core.pg.tunnel import HostKeyUntrusted, TunnelError
 
 from . import links
 from . import params as qp
@@ -73,6 +74,7 @@ def target_view(view):
 
     * an "ask every time" profile without a password in memory redirects to
       the password prompt, then back here;
+    * an SSH server whose key isn't trusted redirects to the page that asks;
     * a connection or query error renders a readable message (as a fragment
       for HTMX requests) instead of a 500.
     """
@@ -91,13 +93,11 @@ def target_view(view):
             response = await view(request, target, *args, **kwargs)
         except services.PasswordRequired:
             unlock = reverse("connections:unlock", args=[profile.pk])
-            next_url = request.get_full_path() if request.method == "GET" else ""
-            if request.htmx:
-                next_url = request.htmx.current_url_abs_path or ""
-            url = f"{unlock}?{urlencode({'next': next_url})}"
-            if request.htmx:
-                return HttpResponseClientRedirect(url)
-            return redirect(url)
+            return _detour(request, f"{unlock}?{urlencode({'next': _here(request)})}")
+        except HostKeyUntrusted:
+            return _detour(request, host_key_url(profile, _here(request)))
+        except TunnelError as exc:
+            return _error(request, target, str(exc), status=502)
         except psycopg.OperationalError as exc:
             return _error(request, target, services.error_message(exc), status=502)
         except psycopg.Error as exc:
@@ -110,6 +110,17 @@ def target_view(view):
         return response
 
     return wrapper
+
+
+def _here(request) -> str:
+    """The page to come back to after a detour."""
+    if request.htmx:
+        return request.htmx.current_url_abs_path or ""
+    return request.get_full_path() if request.method == "GET" else ""
+
+
+def _detour(request, url: str):
+    return HttpResponseClientRedirect(url) if request.htmx else redirect(url)
 
 
 def _error(request, target: Target, message: str, status: int):
