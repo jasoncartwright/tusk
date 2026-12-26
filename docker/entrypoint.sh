@@ -13,9 +13,11 @@ case "${1:-serve}" in
     python manage.py ensure_user
     # One worker on purpose: target-database pools and pinned editor
     # transactions live in this process's memory.
+    # No access log: table filters travel in URLs, and logs never hold query
+    # text or row values.
     exec uvicorn config.asgi:application \
       --host 0.0.0.0 --port "${PORT:-8000}" \
-      --workers 1 --no-server-header --proxy-headers \
+      --workers 1 --no-server-header --no-access-log --proxy-headers \
       --timeout-graceful-shutdown 10 --lifespan off
     ;;
   keys)

@@ -10,10 +10,13 @@ from django.urls import reverse
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
+from tusk.browser.views import WHERE_TOKEN_KEY
 from tusk.connections.models import ConnectionProfile
 from tusk.core.pg.browse import encode_token
 from tusk.core.pg.compose import Ident
 from tusk.core.pg.pool import pools, vault
+
+WHERE_TOKEN = "test-where-token"
 
 pytestmark = [pytest.mark.pg, pytest.mark.django_db(transaction=True)]
 
@@ -76,6 +79,13 @@ async def setup(seeded, client, async_client, django_user_model):
     # for the timeout middleware), then reuse the cookie.
     assert await sync_to_async(client.login)(username="jason", password="a-long-test-password-123")
     async_client.cookies = client.cookies
+
+    def allow_raw_where():
+        session = client.session
+        session[WHERE_TOKEN_KEY] = WHERE_TOKEN
+        session.save()
+
+    await sync_to_async(allow_raw_where)()
     return async_client, profile, user
 
 
@@ -84,6 +94,8 @@ def url(name, profile, **params):
 
 
 def table_url(profile, table="items", **params):
+    if "where" in params:  # as the filter form and Tusk's own links do
+        params.setdefault("where_token", WHERE_TOKEN)
     return url("browser:table", profile, schema="tusk_v", table=table, **params)
 
 
@@ -175,6 +187,52 @@ async def test_bad_filters_show_a_message(setup):
     assert "invalid input syntax" in response.content.decode()
     response = await client.get(table_url(profile, after="garbage!"))
     assert "out of date" in response.content.decode()
+
+
+async def test_a_where_clause_from_a_link_does_not_run(setup):
+    """A link on another site must not run SQL as the signed-in user."""
+    client, profile, _ = setup
+    await client.get(table_url(profile, col="id", op="eq", val="5"))
+    # Running this would fail, so an "invalid input" error means it ran.
+    attack = "'it ran'::int = 1"
+    for token in ("", "wrong", "é"):
+        response = await client.get(table_url(profile, where=attack, where_token=token))
+        page = response.content.decode()
+        assert response.status_code == 200
+        assert "came from a link" in page and "invalid input" not in page
+        # It's shown for checking, and Apply (the form) carries the token.
+        assert "&#x27;it ran&#x27;::int = 1</textarea>" in page
+        assert f'name="where_token" value="{WHERE_TOKEN}"' in page
+        # Links on the held page don't vouch for the clause.
+        assert f"where_token={WHERE_TOKEN}" not in page
+    ran = await client.get(table_url(profile, where=attack))
+    assert "invalid input" in ran.content.decode()
+
+    query = {"schema": "tusk_v", "table": "item_view", "where": attack}
+    for name, extra in (
+        ("browser:count", {}),
+        ("browser:export", {"format": "csv"}),
+        ("browser:row", {"position": "0"}),
+    ):
+        response = await client.get(url(name, profile, **query, **extra))
+        assert response.status_code == 400 and "came from a link" in response.content.decode()
+
+
+async def test_a_held_where_clause_keeps_the_remembered_filters(setup):
+    client, profile, _ = setup
+    await client.get(table_url(profile, col="id", op="eq", val="5"))
+    await client.get(table_url(profile, where="true", where_token=""))
+    page = (await client.get(table_url(profile))).content.decode()
+    assert 'value="5"' in page and "item 6" not in page
+
+
+async def test_an_applied_where_clause_pages_and_is_remembered(setup):
+    client, profile, _ = setup
+    page = (await client.get(table_url(profile, where="id > 5"))).content.decode()
+    assert "item 6" in page and ">item 5<" not in page
+    assert f"where_token={WHERE_TOKEN}" in page  # sort, count and export links
+    page = (await client.get(table_url(profile))).content.decode()
+    assert "item 6" in page and ">item 5<" not in page
 
 
 async def test_filters_are_remembered_per_table(setup):
@@ -270,7 +328,7 @@ async def test_exports(setup):
     text = b"".join([c async for c in response.streaming_content]).decode()
     assert text.count("INSERT INTO") == 2 and "'item 4'" in text
 
-    bad = await client.get(export + "&format=csv&where=nope(")
+    bad = await client.get(export + f"&format=csv&where=nope(&where_token={WHERE_TOKEN}")
     assert bad.status_code == 400
     assert (await client.get(export + "&format=xlsx")).status_code == 400
 
@@ -354,7 +412,14 @@ async def test_slow_count_falls_back_to_the_estimate(setup, settings):
     settings.TUSK_COUNT_TIMEOUT_MS = 1
     slow = "pg_sleep(0.05) IS NOT NULL"
     response = await client.get(
-        url("browser:count", profile, schema="tusk_v", table="items", where=slow)
+        url(
+            "browser:count",
+            profile,
+            schema="tusk_v",
+            table="items",
+            where=slow,
+            where_token=WHERE_TOKEN,
+        )
     )
     assert "Too many rows to count" in response.content.decode()
     # Unfiltered: the planner's estimate stands in.

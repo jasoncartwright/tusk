@@ -4,6 +4,7 @@ from django.db import models
 from psycopg.conninfo import make_conninfo
 
 from tusk.core.fields import EncryptedTextField
+from tusk.core.pg.certs import root_cert_path
 
 
 class SSLMode(models.TextChoices):
@@ -13,6 +14,9 @@ class SSLMode(models.TextChoices):
     REQUIRE = "require", "Require"
     VERIFY_CA = "verify-ca", "Verify CA"
     VERIFY_FULL = "verify-full", "Verify CA and host name"
+
+
+VERIFY_MODES = {SSLMode.VERIFY_CA, SSLMode.VERIFY_FULL}
 
 
 class Colour(models.TextChoices):
@@ -56,6 +60,13 @@ class ConnectionProfile(models.Model):
     )
     sslmode = models.CharField(
         "SSL mode", max_length=12, choices=SSLMode.choices, default=SSLMode.PREFER
+    )
+    ssl_root_cert = models.TextField(
+        "Root certificate",
+        blank=True,
+        default="",
+        help_text="PEM text of the CA that signed the server's certificate, for the two Verify "
+        "modes. Leave it empty with \u201cVerify CA and host name\u201d to trust public CAs.",
     )
     colour = models.CharField(max_length=10, choices=Colour.choices, blank=True, default="")
     is_production = models.BooleanField(
@@ -109,6 +120,8 @@ class ConnectionProfile(models.Model):
             "user": self.username,
             "sslmode": self.sslmode,
         }
+        if self.sslmode in VERIFY_MODES and (path := root_cert_path(self.ssl_root_cert)):
+            params["sslrootcert"] = path
         secret = self.password if password is None else password
         if secret:
             params["password"] = secret

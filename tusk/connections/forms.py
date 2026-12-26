@@ -2,6 +2,8 @@ from django import forms
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
 
+from tusk.core.pg.certs import has_libpq_default, is_pem
+
 from .models import ConnectionProfile, SSLMode
 
 
@@ -41,6 +43,7 @@ class ConnectionProfileForm(forms.ModelForm):
             "password",
             "ask_password",
             "sslmode",
+            "ssl_root_cert",
             "colour",
             "is_production",
             "read_only",
@@ -48,6 +51,14 @@ class ConnectionProfileForm(forms.ModelForm):
         ]
         widgets = {
             "notes": forms.Textarea(attrs={"rows": 3}),
+            "ssl_root_cert": forms.Textarea(
+                attrs={
+                    "rows": 4,
+                    "spellcheck": "false",
+                    "autocomplete": "off",
+                    "placeholder": "-----BEGIN CERTIFICATE-----",
+                }
+            ),
             "host": forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
             "database": forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
             "username": forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
@@ -92,6 +103,15 @@ class ConnectionProfileForm(forms.ModelForm):
             raise forms.ValidationError("You already have a connection with this name.")
         return name
 
+    def clean_ssl_root_cert(self):
+        pem = self.cleaned_data["ssl_root_cert"].strip()
+        if pem and not is_pem(pem):
+            raise forms.ValidationError(
+                "This isn't a PEM certificate. Paste the text from -----BEGIN CERTIFICATE----- "
+                "to -----END CERTIFICATE-----."
+            )
+        return pem
+
     def clean(self):
         cleaned = super().clean()
         url = cleaned.get("url")
@@ -119,6 +139,14 @@ class ConnectionProfileForm(forms.ModelForm):
             # select still says "prefer"; let the URL's choice win there.
             if parsed.get("sslmode") in SSLMode.values and cleaned.get("sslmode") == SSLMode.PREFER:
                 cleaned["sslmode"] = parsed["sslmode"]
+
+        if (
+            cleaned.get("sslmode") == SSLMode.VERIFY_CA
+            and not cleaned.get("ssl_root_cert")
+            and "ssl_root_cert" not in self.errors
+            and not has_libpq_default()
+        ):
+            self.add_error("ssl_root_cert", "Verify CA needs the CA's certificate.")
 
         for field, label in (("host", "a host"), ("username", "a user name")):
             if not cleaned.get(field):

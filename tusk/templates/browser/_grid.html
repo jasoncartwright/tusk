@@ -29,6 +29,7 @@
         </div>
       {% endfor %}
     </fieldset>
+    <input type="hidden" name="where_token" value="{{ where_token }}">
     <details class="raw-where"{% if query.where %} open{% endif %}>
       <summary>WHERE clause</summary>
       <div class="field">

@@ -1,11 +1,19 @@
 """Turning query-string parameters into a BrowseQuery, and back into links.
 
 Filter rows travel as repeated ``col``/``op``/``val`` parameters, so a table
-view with filters is an ordinary, shareable GET URL.
+view with filters is an ordinary GET URL.
+
+The raw ``where`` text is SQL, so a URL alone must not be able to run it: a
+link on another site would otherwise run SQL as the signed-in user, and a
+READ ONLY transaction doesn't stop functions with side effects (``dblink``,
+``pg_terminate_backend``). The filter form and Tusk's own links carry a random
+token kept in the session (``WHERE_TOKEN``). Without it the clause is *held*:
+shown in the filter bar, but not run until the user presses Apply.
 """
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from itertools import zip_longest
 from urllib.parse import urlencode
@@ -20,6 +28,7 @@ PAGE_SIZES = (50, 100, 200, 500, 1000)
 # Parameters that describe *what* is shown (kept in links and remembered per
 # table), as opposed to where in the result the page is (cursors, offset).
 STATE_KEYS = ("col", "op", "val", "match", "where", "sort", "desc", "size")
+WHERE_TOKEN = "where_token"  # noqa: S105 (a parameter name, not a secret)
 MAX_FILTERS = 20
 MAX_OFFSET = 50_000_000
 
@@ -41,6 +50,13 @@ class Parsed:
     query: BrowseQuery
     rows: list[FilterRow]
     errors: list[str]
+    # The session's token, if the request proved it may run raw SQL.
+    where_token: str = ""
+
+    @property
+    def held(self) -> bool:
+        """There is a WHERE clause this request may show but not run."""
+        return bool(self.query.where) and not self.where_token
 
 
 def default_page_size() -> int:
@@ -52,7 +68,9 @@ def has_state(params: QueryDict) -> bool:
     return any(key in params for key in STATE_KEYS)
 
 
-def parse(params: QueryDict, rel: Relation) -> Parsed:
+def parse(params: QueryDict, rel: Relation, where_token: str) -> Parsed:
+    """Read the parameters. ``where_token`` is the session's token ("" if it
+    has none yet, which holds any WHERE clause)."""
     errors: list[str] = []
     rows: list[FilterRow] = []
     names = set(rel.column_names)
@@ -102,7 +120,9 @@ def parse(params: QueryDict, rel: Relation) -> Parsed:
         query.offset = min(max(int(params.get("offset", "0")), 0), MAX_OFFSET)
     except ValueError:
         query.offset = 0
-    return Parsed(query=query, rows=rows, errors=errors)
+    given = params.get(WHERE_TOKEN, "")
+    trusted = bool(where_token) and secrets.compare_digest(given.encode(), where_token.encode())
+    return Parsed(query=query, rows=rows, errors=errors, where_token=where_token if trusted else "")
 
 
 def state_pairs(parsed: Parsed) -> list[tuple[str, str]]:
@@ -116,6 +136,8 @@ def state_pairs(parsed: Parsed) -> list[tuple[str, str]]:
         pairs.append(("match", "any"))
     if query.where:
         pairs.append(("where", query.where))
+        if parsed.where_token:
+            pairs.append((WHERE_TOKEN, parsed.where_token))
     if query.sort:
         pairs.append(("sort", query.sort.column))
         if query.sort.descending:
