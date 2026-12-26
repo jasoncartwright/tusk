@@ -14,14 +14,20 @@ person and works with Postgres 14 to 18.
 - **Browse** databases, schemas, tables, views, functions and more. Sort,
   filter or type a `WHERE` clause, and export as CSV, TSV, JSON or SQL
   `INSERT`s. Follow a foreign key to the row it refers to, and back.
+- **Import CSV files** into a table, or into a new one with the column types
+  worked out for you.
 - **Edit rows** in the grid like a spreadsheet, including copy and paste.
   Changes wait until you review the exact SQL, then save in one transaction.
 - **Change tables**: columns, indexes, constraints, keys and comments. Create
   and drop tables too. You see the `ALTER` statements first, and they apply
   together or not at all.
 - **Run SQL** with highlighting, autocomplete, several result sets, cancel,
-  `EXPLAIN`, transactions that stay open between runs, history and saved
-  queries.
+  `EXPLAIN`, a formatter, transactions that stay open between runs, history and
+  saved queries.
+- **Keep several things open.** Tables and queries open in tabs that are still
+  there next time. Each query tab has its own draft and its own transaction.
+- **Reach private servers** through an SSH tunnel, and sign in with a client
+  certificate if the server wants one.
 - **Avoid accidents.** Mark a connection read-only, or mark it as production
   to type the database name before any write. `DROP`, `TRUNCATE`, and `DELETE`
   or `UPDATE` without `WHERE` always ask first.
@@ -205,6 +211,7 @@ every change follows.
 
 ## Licence
 
-[MIT](LICENSE). The bundled [htmx](tusk/static/tusk/js/htmx.LICENSE) and
-[CodeMirror](tusk/static/tusk/vendor/codemirror.LICENSE) keep their own
+[MIT](LICENSE). The bundled [htmx](tusk/static/tusk/js/htmx.LICENSE),
+[CodeMirror](tusk/static/tusk/vendor/codemirror.LICENSE) and
+[sql-formatter](tusk/static/tusk/vendor/sql-formatter.LICENSE) keep their own
 licences.

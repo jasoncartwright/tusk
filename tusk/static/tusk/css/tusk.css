@@ -576,7 +576,7 @@
   .fieldset--ssh:not(:has([name="use_ssh"]:checked)) .ssh-fields,
   .fieldset--ssh:has([name="ssh_auth"] option[value="key"]:checked) .ssh-fields__password,
   .fieldset--ssh:has([name="ssh_auth"] option[value="password"]:checked) .ssh-fields__key { display: none; }
-  .fingerprints { display: grid; gap: var(--space-2); margin: 0; }
+  .fingerprints { display: grid; gap: var(--space-2); margin-block: var(--space-3) 0; }
   .fingerprints dt { color: var(--text-muted); font-size: 0.75rem; }
   .fingerprints dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -1033,6 +1033,9 @@
   }
   .editor-main { display: grid; gap: var(--space-3); min-inline-size: 0; }
   .editor-form { display: grid; gap: var(--space-2); }
+  .editor-field__head { display: flex; align-items: center; gap: var(--space-3); }
+  .editor-field__head .button { margin-inline-start: auto; }
+
   .editor-field kbd {
     padding: 0 0.25rem;
     border: 1px solid var(--border-control);

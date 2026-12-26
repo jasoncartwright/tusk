@@ -7,6 +7,7 @@
        data-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}:{{ tab.pk }}"
        data-old-draft-key="tusk:draft:{{ profile.pk }}:{{ target.db }}"
        data-run-url="{{ run_url }}"
+       data-formatter-url="{% static 'tusk/vendor/sql-formatter.js' %}"
        data-save-url="{{ save_url }}"
        {% if from_server %}data-from-server{% endif %}>
     <div class="page-head page-head--editor">
@@ -22,7 +23,11 @@
           <input type="hidden" name="offset" value="0">
           <input type="hidden" name="saved_id" id="saved-id" value="{{ saved.pk|default:'' }}">
           <div class="field editor-field">
-            <label for="sql" id="sql-label">Query</label>
+            <div class="editor-field__head">
+              <label for="sql" id="sql-label">Query</label>
+              <span id="format-note" class="muted" role="status"></span>
+              <button type="button" class="button" data-format data-js-only hidden title="Lay out the selection, or everything (Shift+Alt+F)">Format</button>
+            </div>
             <div class="helptext" id="sql-hint">
               <span data-js-hint hidden>Run executes the selection, or the statement under the cursor (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>⌘</kbd>+<kbd>Enter</kbd>; add <kbd>Shift</kbd> to run everything).</span>
               <span data-nojs-hint>Run executes the whole script.</span>

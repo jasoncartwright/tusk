@@ -78,6 +78,7 @@ async def test_editor_page(setup):
     assert "<h1>SQL editor</h1>" in page
     assert 'id="sql"' in page and "vendor/codemirror.js" in page
     assert page.count("<h1") == 1
+    assert "vendor/sql-formatter.js" in page and "data-format " in page
     # The toolbar's view switch links to the editor and marks it current.
     assert 'class="mode-switch__item"' in page and 'aria-current="page">SQL editor' in page
 

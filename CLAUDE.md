@@ -71,6 +71,12 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   `[]` and `binary=True` (the extended protocol, so Postgres refuses a second
   command). SQL the user types into a field, such as a type or a default, must
   go through `structure.fragment`.
+- The other statement that can't take parameters is `COPY`, in
+  `core/pg/csvimport.py`. Psycopg doesn't undouble `%%` there, so it uses plain
+  `Identifier` and passes no parameters. File values only ever travel as data.
+- **SSH**: `core/pg/tunnel.py` checks the server's host key against the one the
+  user trusted before it signs in. Never connect with an unknown or changed key,
+  and never read the machine's own SSH config, agent or known hosts.
 - Browse queries run in a `READ ONLY` transaction (`browse.read_only`); the
   raw WHERE box is the user's own SQL and relies on that.
 - **Secrets** (passwords, SSH keys) are stored with
@@ -109,18 +115,30 @@ plugin (`modern-web-guidance@googlechrome`) is enabled in
   placeholders); saving re-plans and must match the previewed digest. Only
   tables with a primary key are editable; read-only profiles never are.
   The grid's editing island is `static/tusk/js/grid-edit.js`.
+- `tusk/importer/`: CSV import into a table or a new one. `uploads.py` keeps the
+  file in the temporary folder until it's imported, `core/pg/csvimport.py`
+  reads it, guesses types and runs one transaction. As with structure changes,
+  Import re-plans and must match the previewed digest.
+- `tusk/tabs/`: `OpenTab`, the tables and queries open per connection and
+  database. `sidebar_context` opens a table's tab; the query editor redirects to
+  `?db=&tab=`, and each query tab has its own pinned connection. Typed text is a
+  draft in the browser's `localStorage`; the server sees it when it's run or saved.
+- `core/pg/tunnel.py`: one local listener per SSH tunnel, shared by the pools;
+  the SSH connection opens on demand and closes when idle. `core/pg/certs.py`
+  hands certificates and keys to libpq without leaving keys on disk.
 - `tusk/sqlrunner/`: the query editor (async views), `SavedQuery` and
   `QueryHistory`. `core/pg/sqltext.py` splits and classifies the user's SQL,
   `core/pg/runner.py` runs it (one statement per message in pipeline mode,
   capped text results, EXPLAIN, export), and `core/pg/editor.py` keeps one
-  pinned connection per browser session, profile and database so `BEGIN`
+  pinned connection per browser session and query tab so `BEGIN`
   survives across runs. On read-only profiles every statement runs in a
   transaction Tusk opens `READ ONLY` and reads from first (see runner.py);
   keep that when changing the runner.
 - `tusk/templates/`, `tusk/static/tusk/`: templates, CSS, vendored htmx and
   CodeMirror (`static/tusk/vendor/codemirror.js`, built from `frontend/`
   with `npm ci && npm run build`; the output is committed, so there is no
-  Node at runtime). The editor glue is hand-written in
+  Node at runtime). `vendor/sql-formatter.js` is built the same way and loads
+  the first time Format is used. The editor glue is hand-written in
   `static/tusk/js/editor.js`. CodeMirror injects unlayered styles, so CSS
   that overrides it sits outside the cascade layers in `tusk.css`.
 - `tusk/structure/`: the Structure and DDL pages, New table and Drop table
