@@ -1,0 +1,7 @@
+{% extends "browser/base.html" %}
+{% block title %}DDL of {{ rel.name }} · {{ target.db }} · Tusk{% endblock %}
+{% block content %}
+  {% include "browser/_table_head.html" %}
+  <p class="muted">The SQL that would create this {{ rel.kind_label }} again. It leaves out owners, privileges and row security policies.</p>
+  {% include "structure/_ddl_text.html" %}
+{% endblock %}

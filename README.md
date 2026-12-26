@@ -16,6 +16,9 @@ person and works with Postgres 14 to 18.
   `INSERT`s. Follow a foreign key to the row it refers to, and back.
 - **Edit rows** in the grid like a spreadsheet, including copy and paste.
   Changes wait until you review the exact SQL, then save in one transaction.
+- **Change tables**: columns, indexes, constraints, keys and comments. Create
+  and drop tables too. You see the `ALTER` statements first, and they apply
+  together or not at all.
 - **Run SQL** with highlighting, autocomplete, several result sets, cancel,
   `EXPLAIN`, transactions that stay open between runs, history and saved
   queries.
@@ -34,6 +37,13 @@ connection.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-dark.png">
   <img src="docs/screenshots/edit-light.png" alt="The Review changes dialog, showing the three UPDATE statements that will run">
+</picture>
+
+### Change a table, and see the SQL before it runs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/structure-dark.png">
+  <img src="docs/screenshots/structure-light.png" alt="The Structure tab with a renamed column and a new column highlighted, and the two ALTER TABLE statements waiting to be applied">
 </picture>
 
 ### Run SQL, with history and saved queries alongside
@@ -147,6 +157,8 @@ Remove the old key from `.env` and run `docker compose up -d` once more.
 - **Editing needs a primary key.** Tables without one, and views, can only be
   changed from the SQL editor. If someone else changed a row after you loaded
   it, nothing is saved and Tusk tells you which row.
+- **Changing a table needs its owner.** Views, functions, types and sequences
+  show their DDL but can only be changed from the SQL editor.
 - **Read-only is a safety net, not a wall.** Postgres refuses ordinary writes,
   but a superuser has ways around that. If a connection must never change
   anything, use a Postgres role that can only read.

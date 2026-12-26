@@ -1,0 +1,20 @@
+<div class="dialog__body">
+  <div class="dialog__head">
+    <h2 id="structure-dialog-title">{{ dialog.title }}</h2>
+    <form method="dialog"><button type="submit" class="icon-button" aria-label="Close">×</button></form>
+  </div>
+  <form class="form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#structure" hx-swap="outerHTML">
+    {% csrf_token %}
+    <input type="hidden" name="changes" value="{{ changes_json }}">
+    {% for error in dialog.form.non_field_errors %}<p class="form__errors" role="alert">{{ error }}</p>{% endfor %}
+    {% for field in dialog.form %}{% include "_field.html" %}{% endfor %}
+    <datalist id="type-names">{% for t in dialog.type_names %}<option value="{{ t }}"></option>{% endfor %}</datalist>
+    <datalist id="column-names">{% for c in dialog.column_names %}<option value="{{ c }}"></option>{% endfor %}</datalist>
+    {% if dialog.key_targets %}<datalist id="key-targets">{% for k in dialog.key_targets %}<option value="{{ k }}"></option>{% endfor %}</datalist>{% endif %}
+    <div class="form__actions">
+      <button type="submit" class="button button--primary" name="do" value="{{ dialog.save }}">Add to changes</button>
+      <button type="button" class="button" commandfor="structure-dialog" command="close">Cancel</button>
+    </div>
+    <p class="helptext muted">Nothing changes in the database until you apply it.</p>
+  </form>
+</div>

@@ -74,6 +74,11 @@ class DbObject:
     def browsable(self) -> bool:
         return self.kind in BROWSABLE_KINDS
 
+    @property
+    def has_ddl(self) -> bool:
+        """Has a page showing its CREATE statement (see ddl.DDL_KINDS)."""
+        return not self.browsable and self.kind not in ("aggregate", "range")
+
 
 @dataclass(frozen=True)
 class ObjectGroup:
@@ -228,7 +233,7 @@ _OBJECTS_SQL = """
 SELECT n.nspname, c.relname,
        c.relkind::text,
        '' AS arguments,
-       CASE WHEN c.reltuples < 0 THEN NULL ELSE c.reltuples::bigint END
+       CASE WHEN c.reltuples < 0 OR c.relkind = 'S' THEN NULL ELSE c.reltuples::bigint END
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')

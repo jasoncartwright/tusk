@@ -1,0 +1,5 @@
+<div class="field field--confirm">
+  <label for="confirm-db">This is a production server. Type the database name, <code>{{ target.db }}</code>, to confirm</label>
+  {% if confirm_error %}<ul class="errorlist" id="confirm-db-error"><li>{{ confirm_error }}</li></ul>{% endif %}
+  <input type="text" id="confirm-db" name="confirm_db" required autocomplete="off" spellcheck="false"{% if confirm_error %} autofocus aria-invalid="true" aria-describedby="confirm-db-error"{% endif %}>
+</div>

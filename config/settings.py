@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "tusk.accounts",
     "tusk.connections",
     "tusk.browser",
+    "tusk.structure",
     "tusk.sqlrunner",
 ]
 

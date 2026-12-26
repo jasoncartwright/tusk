@@ -1,0 +1,22 @@
+{# The heading shared by a table's Content, Structure and DDL pages. #}
+{% with q=target.query %}
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="{% url 'browser:home' profile.pk %}?db={{ target.db|urlencode }}">{{ target.db }}</a></li>
+      <li><a href="{% url 'browser:schema' profile.pk %}?db={{ target.db|urlencode }}&amp;schema={{ rel.schema|urlencode }}">{{ rel.schema }}</a></li>
+      <li><span aria-current="page">{{ rel.name }}</span></li>
+    </ol>
+  </nav>
+  {% if back %}<p class="back-link"><a href="{{ back.url }}" data-back><span aria-hidden="true">←</span> Back to {{ back.table }}</a></p>{% endif %}
+  <div class="page-head page-head--table">
+    <h1>{{ rel.name }}</h1>
+    <span class="badge">{{ rel.kind_label }}</span>
+    {% if rel.identity == "ctid" %}<span class="badge" title="Without a primary key, rows are found again by their physical position, which changes when they are updated.">No primary key</span>{% endif %}
+    <nav class="tabs" aria-label="{{ rel.name }}">
+      <a class="tabs__item" href="{% url 'browser:table' profile.pk %}?{{ q }}"{% if tab == "content" %} aria-current="page"{% endif %}>Content</a>
+      <a class="tabs__item" href="{% url 'structure:structure' profile.pk %}?{{ q }}"{% if tab == "structure" %} aria-current="page"{% endif %}>Structure</a>
+      <a class="tabs__item" href="{% url 'structure:ddl' profile.pk %}?{{ q }}"{% if tab == "ddl" %} aria-current="page"{% endif %}>DDL</a>
+    </nav>
+  </div>
+{% endwith %}
+  {% if rel.comment %}<p class="table-comment">{{ rel.comment }}</p>{% endif %}

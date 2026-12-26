@@ -1,0 +1,47 @@
+{% url 'structure:create' profile.pk as create_url %}
+<form id="create-table" class="form create-table" method="post" action="{{ create_url }}?{{ target.query }}" hx-post="{{ create_url }}?{{ target.query }}" hx-target="this" hx-swap="outerHTML">
+  {% csrf_token %}
+  {# Return in any field previews: the first submit button is the default one. #}
+  <button type="submit" name="do" value="preview" class="visually-hidden" tabindex="-1" aria-hidden="true">Preview SQL</button>
+  {% if errors %}<div class="notice notice--error" role="alert">{% for line in errors %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
+  <div class="form__grid">{% for field in form %}{% include "_field.html" %}{% endfor %}</div>
+  {{ columns.management_form }}
+  <fieldset class="create-table__columns">
+    <legend>Columns</legend>
+    <p class="helptext muted">Rows without a name are ignored. You can add indexes, foreign keys and comments once the table exists.</p>
+    <div class="table-scroll">
+      <table class="data-table structure-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Default</th><th scope="col">Allow NULL</th><th scope="col">Primary key</th><th scope="col">Numbers itself</th></tr></thead>
+        <tbody>
+          {% for f in columns %}
+            {% with n=forloop.counter %}
+              <tr>
+                <td>{% include "structure/_cell.html" with field=f.name label="Name" %}</td>
+                <td>{% include "structure/_cell.html" with field=f.type label="Type" %}</td>
+                <td>{% include "structure/_cell.html" with field=f.default label="Default" %}</td>
+                <td class="create-table__check">{% include "structure/_cell.html" with field=f.nullable label="Allow NULL" %}</td>
+                <td class="create-table__check">{% include "structure/_cell.html" with field=f.primary_key label="Primary key" %}</td>
+                <td class="create-table__check">{% include "structure/_cell.html" with field=f.identity label="Numbers itself" %}</td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <datalist id="type-names">{% for t in type_names %}<option value="{{ t }}"></option>{% endfor %}</datalist>
+    <button type="submit" class="button button--small" name="do" value="add-column" formnovalidate>Add another column</button>
+  </fieldset>
+  {% if statements %}
+    <section class="structure-preview" aria-labelledby="preview-title">
+      <h2 id="preview-title">SQL to run</h2>
+      {% include "structure/_sql_list.html" %}
+      <input type="hidden" name="digest" value="{{ digest }}">
+      {% if production %}{% include "structure/_confirm_db.html" %}{% endif %}
+    </section>
+  {% endif %}
+  <div class="form__actions">
+    {% if statements %}<button type="submit" class="button {% if production %}button--danger{% else %}button--primary{% endif %}" name="do" value="create">Create table</button>{% endif %}
+    <button type="submit" class="button{% if not statements %} button--primary{% endif %}" name="do" value="preview" formnovalidate>{% if statements %}Update the SQL{% else %}Preview SQL{% endif %}</button>
+    <a class="button button--quiet" href="{% url 'browser:schema' profile.pk %}?{{ target.query }}">Cancel</a>
+  </div>
+</form>
